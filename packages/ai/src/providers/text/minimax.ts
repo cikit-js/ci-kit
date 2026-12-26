@@ -20,5 +20,6 @@ export const minimaxChinaText: TextProvider = {
   label: 'MiniMax China',
   baseUrl: 'https://api.minimax.cn/v1',
   model: 'MiniMax-M4',
+  toolResultModels: ['MiniMax-M4'],
   namedToolModels: ['MiniMax-M4']
 }

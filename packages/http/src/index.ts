@@ -1,8 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises'
 
 export interface RequestOptions {
-  /** Only GET, HEAD and OPTIONS retry by default. Never replay a non-repeatable body. */
   timeoutMs?: number
+  /** Only GET, HEAD and OPTIONS retry by default. Never replay a non-repeatable body. */
   retries?: number
   retryDelayMs?: number
 }
@@ -43,13 +43,17 @@ export function isRetryable(error: unknown): boolean {
   return false
 }
 
+function isRead(method: string) {
+  return ['GET', 'HEAD', 'OPTIONS'].includes(method)
+}
+
 export async function request(
   url: string,
   init: RequestInit = {},
   options: RequestOptions = {}
 ): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase()
-  const read = ['GET', 'HEAD', 'OPTIONS'].includes(method)
+  const read = isRead(method)
   const {
     timeoutMs = DEFAULT_TIMEOUT_MS,
     retries = read ? DEFAULT_RETRIES : 0,
@@ -102,7 +106,7 @@ export async function requestJson<T>(
   }
   catch (error) {
     const method = (init.method ?? 'GET').toUpperCase()
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(method))
+    if (!isRead(method))
       throw new WriteUnknownError(method, error)
     throw error
   }

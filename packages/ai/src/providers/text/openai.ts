@@ -21,6 +21,9 @@ export function createOpenAiCompatibleText(input: {
   model: string
   apiKeyEnv?: string
   supportsTools?: boolean
+  toolResultModels?: readonly string[]
+  namedToolModels?: readonly string[]
+  structuredOutputModels?: readonly string[]
 }): TextProvider {
   return {
     protocol: 'openai',

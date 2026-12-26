@@ -38,6 +38,24 @@ it('lets only one concurrent seat use the last request and never converts a budg
   })
 })
 
+it('does not stack transport retries or repeat unknown network failures', async () => {
+  const configDir = await makeConfig({
+    table: TABLE.replace('maxAttempts: 2', 'maxAttempts: 1'),
+    seats: {
+      'a.md': SEATS['grom.md'].replace('seat:', 'seat:\n  fallback: retry')
+    }
+  })
+  const send = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
+  vi.stubGlobal('fetch', send)
+  const result = await runRoundtable({
+    configDir,
+    outDir: join(configDir, 'out'),
+    env
+  })
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(result.summary.metrics.requests).toBe(1)
+})
+
 it('meters tool steps once per HTTP request and never replays usage on resume', async () => {
   const configDir = await makeConfig({
     table: TABLE,

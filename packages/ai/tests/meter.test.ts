@@ -1,6 +1,6 @@
 import type { TextRequestEvent } from '../src'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createRequestBudget, text } from '../src'
+import { createRequestBudget, image, text } from '../src'
 import { calls, mock, options, reply, tools } from './sdk-fixtures'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -51,6 +51,27 @@ it('pairs each tool step with a unique HTTP request and omits private data', asy
     finishReason: 'tool_calls'
   })
   expect(JSON.stringify(events)).not.toMatch(/secret|local-key|Check the port/)
+})
+
+it('does not resend an image generation request when its response is lost', async () => {
+  const send = vi.fn().mockRejectedValue(new DOMException('lost', 'TimeoutError'))
+  vi.stubGlobal('fetch', send)
+  await expect(image({
+    prompt: 'test',
+    env: { AI_IMAGE_PROVIDER: 'seedream', AI_IMAGE_API_KEY: 'fake' }
+  })).rejects.toMatchObject({ kind: 'network', retryable: false })
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('checks multi-step tool support before making a paid call', async () => {
+  const requests = mock(reply('unreachable'))
+  await expect(text({
+    ...options,
+    env: { ...options.env, AI_TEXT_MODEL: 'unverified' },
+    tools,
+    executeTool: () => ''
+  })).rejects.toMatchObject({ kind: 'config' })
+  expect(requests).toHaveLength(0)
 })
 
 it('does not send a request when the preflight journal fails', async () => {

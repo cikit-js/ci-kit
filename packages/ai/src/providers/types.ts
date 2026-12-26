@@ -13,6 +13,8 @@ export interface TextProvider {
   apiKeyEnv: string
   /** Whether this endpoint accepts OpenAI-compatible function tools. */
   supportsTools?: boolean
+  /** Explicit allowlist for multi-step tool results. Omit for legacy endpoints. */
+  toolResultModels?: readonly string[]
   /** Models verified with a named tool choice at this endpoint. */
   namedToolModels?: readonly string[]
   /** Models verified with native json_schema at this endpoint. */

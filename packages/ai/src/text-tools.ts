@@ -28,6 +28,8 @@ export function prepareTools(options: TextOptions, provider: TextProvider) {
     config('Native structured output requires a schema and a verified model')
   if (options.schema && options.terminalTool)
     config('Terminal tool conflicts with another reply mode or tool name')
+  if (specs.length && provider.toolResultModels && !provider.toolResultModels.includes(provider.model))
+    config('Tool results are not verified for this model')
   if (specs.length && !options.executeTool)
     config('Tool calling requires an executeTool handler')
   if (!Number.isSafeInteger(limit) || limit < 1)
