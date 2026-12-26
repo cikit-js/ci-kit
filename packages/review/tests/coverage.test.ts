@@ -74,7 +74,7 @@ it('invalidates dynamic dependencies and removed edges', async () => {
   })
   const snapshot = sample('B')
   const next = await engine.run({ snapshot, previous })
-  expect(next.checked.map(task => task.target)).toEqual(['title', 'body'])
+  expect(next.checked.map(task => task.target)).toEqual(['title', 'body', 'figure', 'summary'])
   const detached = createSnapshot({
     ...snapshot,
     blocks: snapshot.blocks.map(block => block.id === 'figure'

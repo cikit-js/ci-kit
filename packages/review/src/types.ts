@@ -89,7 +89,11 @@ export interface Batch {
   open: readonly ReviewIssue[]
 }
 
-export type Meter = (usage: Partial<Usage>) => void
+export interface Meter {
+  (usage: Partial<Usage>): void
+  /** Persist the opaque request id before sending an AI request. */
+  started?: (id: string) => Promise<void>
+}
 
 export interface Reviewer {
   id: string

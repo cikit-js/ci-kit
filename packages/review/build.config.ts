@@ -1,5 +1,5 @@
 import { mergeDefaultBuildConfig } from '../../scripts/build.common'
 
 export default mergeDefaultBuildConfig({
-  entries: ['src/index', 'src/ai']
+  entries: ['src/index', 'src/ai', 'src/pipeline']
 })

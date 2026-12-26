@@ -1,4 +1,4 @@
-import type { Batch, Check, Coverage, Report, Reviewer, ReviewIssue, Rule } from './types'
+import type { Batch, Check, Coverage, Report, ReviewIssue, Rule } from './types'
 import { fingerprint, inputs, key } from './plan'
 import { digest, immutable, nonempty, requireValid, unique } from './snapshot'
 
@@ -26,18 +26,19 @@ export function validateBatch(batch: Batch, checks: readonly Check[]) {
   return immutable(checks)
 }
 
-export function coverage(batch: Batch, reviewer: Reviewer, check: Check): Coverage {
-  const task = batch.tasks.find(task => key(task) === key(check))!
-  const rule = reviewer.rules.find(rule => rule.id === check.rule) as Rule
-  const refs = inputs(batch.snapshot, check.target, rule, check.dependencies)
-  return {
-    ...task,
-    inputs: refs,
-    reviewer: reviewer.id,
-    round: batch.round,
-    fingerprint: fingerprint(batch.snapshot, rule, refs),
-    check,
-    issueIds: []
+/** Finalize the graph only after merging all parallel batches. */
+export function bindCoverage(snapshot: Batch['snapshot'], rules: readonly Rule[], checked: Coverage[], reused: Coverage[]) {
+  const graph = new Map([
+    ...checked,
+    ...reused
+  ].map(entry => [
+    key(entry),
+    entry
+  ]))
+  for (const entry of checked) {
+    const rule = rules.find(rule => rule.id === entry.rule)!
+    entry.inputs = inputs(snapshot, entry.target, rule, graph)
+    entry.fingerprint = fingerprint(snapshot, rule, entry.inputs)
   }
 }
 

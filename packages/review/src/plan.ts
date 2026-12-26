@@ -6,11 +6,12 @@ export function key(item: Item) {
   return JSON.stringify([item.target, item.rule])
 }
 
-export function inputs(snapshot: Snapshot, target: string, rule: Rule, extra: References = {}) {
+export function inputs(snapshot: Snapshot, target: string, rule: Rule, graph: Map<string, Coverage>) {
   const nodes = new Map(snapshot.blocks.map(block => [block.id, block]))
   const blocks = new Set(rule.scope === 'document'
     ? nodes.keys()
     : [target])
+  const extra = graph.get(key({ target, rule: rule.id }))?.check.dependencies ?? {}
   const sources = new Set<string>(extra.sources)
   for (const id of extra.blocks ?? [])
     blocks.add(id)
@@ -19,6 +20,11 @@ export function inputs(snapshot: Snapshot, target: string, rule: Rule, extra: Re
     for (const source of block?.sources ?? [])
       sources.add(source)
     if (rule.scope === 'related') {
+      const dynamic = graph.get(key({ target: id, rule: rule.id }))?.check.dependencies
+      for (const source of dynamic?.sources ?? [])
+        sources.add(source)
+      for (const ref of dynamic?.blocks ?? [])
+        blocks.add(ref)
       for (const ref of block?.dependencies ?? [])
         blocks.add(ref)
     }
@@ -85,7 +91,7 @@ export function planReview({ snapshot, rules, previous, reviewers, recheck }: Pl
       const old = prior.get(id)
       const reviewerVersion = reviewers?.get(rule.id) ?? old?.reviewerVersion ?? null
       const version = digest([rule, reviewerVersion])
-      const refs = inputs(snapshot, target, rule, old?.check.dependencies)
+      const refs = inputs(snapshot, target, rule, prior)
       let reason: Task['reason']
       if (!old) {
         reason = previous?.unchecked.some(task => key(task) === id)

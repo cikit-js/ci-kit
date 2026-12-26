@@ -11,7 +11,7 @@ export function emptyUsage(): Usage {
 }
 
 export function meter(total: Usage, forward?: Meter): Meter {
-  return (usage) => {
+  const record: Meter = (usage) => {
     for (const field of ['requests', 'input', 'output'] as const) {
       const value = usage[field] ?? 0
       requireValid(Number.isSafeInteger(value) && value >= 0, 'Invalid usage')
@@ -20,6 +20,8 @@ export function meter(total: Usage, forward?: Meter): Meter {
     total.unknown ||= Boolean(usage.unknown)
     forward?.(usage)
   }
+  record.started = forward?.started
+  return record
 }
 
 export const local: Execution = {

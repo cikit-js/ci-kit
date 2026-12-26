@@ -1,5 +1,5 @@
 import type { Batch, Coverage, Policy, Receipt, Report, Reviewer, ReviewPlan, RunOptions, Session, Task } from './types'
-import { coverage, reconcile, validateBatch } from './checks'
+import { bindCoverage, reconcile, validateBatch } from './checks'
 import { BudgetExceeded, emptyUsage, local, meter, ReviewFailure } from './execution'
 import { key, planReview } from './plan'
 import { createSnapshot, digest, immutable, nonempty, requireValid, unique } from './snapshot'
@@ -104,8 +104,16 @@ export function defineReview(options: ReviewOptions) {
               return checks
             })
             meter(usage)(outcome.usage)
-            for (const check of validateBatch(batch, outcome.value))
-              results.set(key(check), coverage(batch, reviewer, check))
+            for (const check of validateBatch(batch, outcome.value)) {
+              results.set(key(check), {
+                ...tasks.find(task => key(task) === key(check))!,
+                reviewer: reviewer.id,
+                round,
+                fingerprint: '',
+                check,
+                issueIds: []
+              })
+            }
           }
           catch (error) {
             meter(usage)(spent)
@@ -119,6 +127,7 @@ export function defineReview(options: ReviewOptions) {
         length: Math.min(concurrency, batches.length)
       }, worker))
       const checked = plan.requested.flatMap(task => results.get(key(task)) ?? [])
+      bindCoverage(snapshot, rules, checked, plan.reused)
       const unchecked = plan.requested.filter(task => !results.has(key(task)))
       const base = {
         ...plan,

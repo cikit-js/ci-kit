@@ -39,6 +39,11 @@ async function submit<S extends z.ZodObject>(model: Model, prompt: string, schem
   try {
     const response = await typedText({
       ...model.ai,
+      async onRequest(event) {
+        if (event.type === 'started')
+          await record.started?.(event.id)
+        await model.ai.onRequest?.(event)
+      },
       tools: undefined,
       executeTool: undefined,
       prompt,
