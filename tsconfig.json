@@ -8,6 +8,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
+      "@ci-kit/agent": ["./packages/agent/src/index.ts"],
+      "@ci-kit/agent/codex": ["./packages/agent/src/codex.ts"],
       "@ci-kit/ai": [
         "./packages/ai/src/index.ts"
       ],
