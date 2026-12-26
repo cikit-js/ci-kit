@@ -65,6 +65,29 @@ it('persists the designated opening before others speak and counts valid lines p
   expect(events).toHaveLength(count)
 })
 
+it('preserves millisecond duration on resume without changing public timestamps', async () => {
+  const configDir = await config('mode: conversation', { 'grom.md': SEATS['grom.md'] })
+  let time = Date.parse('2026-11-06T08:00:00.970+08:00')
+  const now = () => time
+  const result = await runRoundtable({
+    configDir,
+    outDir: join(configDir, 'out'),
+    now,
+    callText: stubText({
+      reply() {
+        time += 75
+        return JSON.stringify({ speech: 'ok' })
+      }
+    }).callText
+  })
+  expect(result.record.startedAt).not.toContain('.')
+  expect(result.record.finishedAt).not.toContain('.')
+  expect(result.summary.metrics.durationMs).toBe(75)
+  time += 3000
+  const restored = await resumeRoundtable({ configDir, runDir: result.runDir, now })
+  expect(restored.summary.metrics.durationMs).toBe(75)
+})
+
 it('releases the room after an opening timeout and ignores the late reply', async () => {
   const configDir = await config(conversation.replace('300', '5'))
   const gate = Promise.withResolvers<void>()

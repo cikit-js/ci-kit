@@ -105,7 +105,7 @@ export function summaryOf(record: RoundtableRecord, state: RunState, loaded: Loa
       inputTokens: record.usage.input,
       outputTokens: record.usage.output,
       usageComplete: !state.recovered?.unknown && all.every(s => s.usageComplete === true),
-      durationMs: Math.max(0, Date.parse(record.finishedAt) - Date.parse(record.startedAt))
+      durationMs: state.durationMs ?? Math.max(0, Date.parse(record.finishedAt) - Date.parse(record.startedAt))
     }
   }
 }

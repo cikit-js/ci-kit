@@ -24,6 +24,8 @@ export interface RunnerContext {
 }
 export async function writeOutputs(context: RunnerContext): Promise<RoundtableResult> {
   const { loaded, state, runDir } = context
+  if (!state.completedEvent && state.startedAtMs !== undefined)
+    state.durationMs = Math.max(0, context.now() - state.startedAtMs)
   const record = buildRecord(state, loaded.table.title)
   const summary = summaryOf(record, state, loaded)
   if (!state.completedEvent) {
@@ -66,9 +68,8 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
   for (;;) {
     const attemptNumber = state.attempt
     const attemptStarted = resumeFrom?.startedAt ?? context.now()
-    const startedAtIso = resumeFrom
-      ? new Date(attemptStarted).toISOString()
-      : context.stamp()
+    // Keep the exact deadline internally while public records retain second precision.
+    const startedAtIso = new Date(attemptStarted).toISOString()
 
     state.status = 'running'
     state.startedAt = state.startedAt || startedAtIso

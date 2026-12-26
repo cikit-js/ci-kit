@@ -79,12 +79,14 @@ function makeContext(
 }
 
 function initialState(runId: string, loaded: LoadedRoundtable, options: RoundtableOptions, now: () => number): RunState {
+  const startedAtMs = now()
   return {
+    startedAtMs,
     schema: RECORD_SCHEMA,
     runId,
     status: 'running',
     attempt: 1,
-    startedAt: isoLocal(new Date(now())),
+    startedAt: isoLocal(new Date(startedAtMs)),
     topic: readTopic(options.topic),
     brief: options.brief?.trim() || undefined,
     context: toContextList(options.context),
