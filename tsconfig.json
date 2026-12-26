@@ -26,6 +26,9 @@
       "@ci-kit/http": [
         "./packages/http/src/index.ts"
       ],
+      "@ci-kit/pipeline": [
+        "./packages/pipeline/src/index.ts"
+      ],
       "@ci-kit/release": [
         "./packages/release/src/index.ts"
       ],

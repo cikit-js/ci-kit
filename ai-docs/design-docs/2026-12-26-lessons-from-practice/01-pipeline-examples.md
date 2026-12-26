@@ -2,7 +2,7 @@
 
 [返回流水线设计](01-pipeline.md) · [整体规划](README.md)
 
-以下是两个独立的 TypeScript 草图，用来检验同一套执行机制能否适配不同的业务流程。省略了业务函数、存储和依赖的具体实现。阶段产物暂以 `ctx.get(stage)` 读取，最终接口待定。
+以下示例省略业务函数、存储和依赖的具体实现。完整调用方式见[包说明](../../../packages/pipeline/README.md)。
 
 ## 企业号示例 · 声明运行档位，逐张生成图片
 
@@ -13,6 +13,8 @@ const illustrate = defineStage({
   name: 'illustrate',
   requires: [compose],
   effect: 'paid',
+  stepsOnly: true,
+  input: { templateVersion, model },
 
   async run(ctx) {
     const article = ctx.get(compose)
@@ -67,12 +69,14 @@ const compose = defineStage({
   name: 'compose',
   requires: [select],
   effect: 'paid',
+  stepsOnly: true,
+  input: { sources, rulesVersion, model },
 
   async run(ctx) {
     const topic = ctx.get(select)
     const input = { topic, sources, rulesVersion, model }
     let article = await ctx.step('write', { effect: 'paid', input }, () => write(input))
-    let previousReview
+    let previousReview: Review | null = null
 
     for (let round = 1; round <= 3; round++) {
       const audit = {
@@ -126,3 +130,15 @@ compose         重新进入创作阶段
 ```
 
 如果修改了审核规则，初审输入随之变化，不能继续复用旧审核结论。若中断发生在复核请求发出之后，需按[付费操作的恢复规则](01-pipeline.md)处理，不能据此示例直接重发请求。
+
+## 本地联验
+
+在临时目录中用六次独立的 Node.js 进程加载构建产物，共用本地文件存储。读取两个项目的实际代码，模型、微信和归档服务均由本地函数模拟。不使用线上凭据。
+
+| 项目 | 接入的业务逻辑 | 观察结果 |
+| --- | --- | --- |
+| 企业号 | `STAGES`、`TEST.stages`、`NORMAL.stages` | 试运行返回占位图，跳过草稿和发布。正式档第三张图明确失败，重启仅新增一次生图，写稿和审核各调用一次 |
+| 个人号 | `reviewScope`、`patchBody` | 一轮修订后退出，重启后仅复核 `paragraph1`。写稿、初审和修订各调用一次 |
+| 个人号 | `newsSignature`、`reconcile` | 模拟远端创建后立即退出，未写本地回执。重启回读签名匹配，创建和归档累计各一次 |
+
+仓库内的[企业号测试](../../../packages/pipeline/tests/enterprise.test.ts)、[个人号测试](../../../packages/pipeline/tests/personal.test.ts)和[写入测试](../../../packages/pipeline/tests/writes.test.ts)使用独立样例，可通过 `pnpm exec vitest run packages/pipeline` 回归。外部项目代码仅在本次联验中使用。

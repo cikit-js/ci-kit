@@ -279,6 +279,8 @@ importers:
 
   packages/http: {}
 
+  packages/pipeline: {}
+
   packages/release: {}
 
   packages/roundtable:

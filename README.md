@@ -20,7 +20,8 @@ npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "这篇能不能�
 
 | Package | What it does |
 | --- | --- |
-| `@ci-kit/core` | Meta package, re-exports everything and ships the `ci-kit` CLI |
+| `@ci-kit/core` | Meta package for the existing clients and the `ci-kit` CLI |
+| [`@ci-kit/pipeline`](packages/pipeline/README.md) | Standalone TypeScript API for ordered stages, resumable steps and verified writes |
 | `@ci-kit/ai` | Text and image generation, multi-provider presets, `ci-kit-ai` CLI |
 | `@ci-kit/changelog` | Git history to grouped release notes, `ci-kit-changelog` CLI |
 | `@ci-kit/github` | GitHub releases and release assets |
