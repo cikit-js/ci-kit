@@ -1,7 +1,7 @@
 {
   "name": "@ci-kit/core",
   "type": "module",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "CI command line and shared AI, roundtable and release clients",
   "author": "imba97",
   "license": "MIT",

@@ -1,7 +1,7 @@
 {
   "name": "@ci-kit/pipeline",
   "type": "module",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Run ordered stages with resumable steps and verified writes",
   "author": "imba97",
   "license": "MIT",
