@@ -32,7 +32,8 @@ export function meetingClient({ options, state, persist }: RunnerContext): SeatC
         env: { ...env, AI_TEXT_MODEL: model }
       }),
       budget: ai?.budget,
-      retries: ai?.retries ?? request.retries,
+      // With the legacy retry policy the seat loop owns the one extra attempt.
+      retries: ai?.retries ?? 0,
       timeoutMs: Math.min(ai?.timeoutMs ?? 60000, Math.max(1, turn.remainingMs)),
       async onRequest(event) {
         if (!state.pending?.includes(pending))

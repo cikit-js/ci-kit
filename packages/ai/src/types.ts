@@ -66,9 +66,9 @@ export interface ToolExecution {
 export type ToolExecutor = (call: ToolCall) => Promise<unknown> | unknown
 
 export type TextRequestEvent
-  = | { id: string, type: 'started' }
-    | { id: string, type: 'completed', input?: number, output?: number, toolCalls: number }
-    | { id: string, type: 'failed', status?: number }
+  = | { id: string, type: 'started', model?: string }
+    | { id: string, type: 'completed', model?: string, durationMs?: number, finishReason?: string, input?: number, output?: number, toolCalls: number }
+    | { id: string, type: 'failed', model?: string, durationMs?: number, status?: number }
 
 export interface TextOptions {
   /** Cancels the whole call, including an in-progress tool loop. */

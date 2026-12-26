@@ -48,11 +48,19 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
 
   // A single generateText invocation executes model steps and HTTP retries in order.
   let active: string | undefined
+  let started = 0
   async function fail(status?: number) {
     const id = active
     active = undefined
-    if (id)
-      await options.onRequest?.({ id, type: 'failed', status })
+    if (id) {
+      await options.onRequest?.({
+        id,
+        type: 'failed',
+        status,
+        model,
+        durationMs: Date.now() - started
+      })
+    }
   }
   const api = createOpenAICompatible({
     name: id,
@@ -69,7 +77,8 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
       meter.reserve(options.budget)
       if (options.onRequest) {
         const id = randomUUID()
-        await options.onRequest({ type: 'started', id })
+        await options.onRequest({ type: 'started', id, model })
+        started = Date.now()
         active = id
       }
       try {
@@ -103,6 +112,9 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
           await options.onRequest?.({
             id,
             type: 'completed',
+            model,
+            durationMs: Date.now() - started,
+            finishReason: result.finishReason.raw,
             toolCalls: calls.length,
             input: usage?.prompt_tokens,
             output: usage?.completion_tokens

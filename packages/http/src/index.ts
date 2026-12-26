@@ -1,4 +1,7 @@
+import { setTimeout as wait } from 'node:timers/promises'
+
 export interface RequestOptions {
+  /** Only GET, HEAD and OPTIONS retry by default. Never replay a non-repeatable body. */
   timeoutMs?: number
   retries?: number
   retryDelayMs?: number
@@ -19,6 +22,14 @@ const DEFAULT_TIMEOUT_MS = 60_000
 const DEFAULT_RETRIES = 2
 const DEFAULT_RETRY_DELAY_MS = 800
 
+/** The server may have committed the write before the connection failed. */
+export class WriteUnknownError extends Error {
+  constructor(readonly method: string, cause: unknown) {
+    super(`Unknown outcome of ${method} request`, { cause })
+    this.name = 'WriteUnknownError'
+  }
+}
+
 export function isRetryable(error: unknown): boolean {
   if (error instanceof HttpError) {
     return error.status === 408 || error.status === 429 || error.status >= 500
@@ -37,18 +48,29 @@ export async function request(
   init: RequestInit = {},
   options: RequestOptions = {}
 ): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase()
+  const read = ['GET', 'HEAD', 'OPTIONS'].includes(method)
   const {
     timeoutMs = DEFAULT_TIMEOUT_MS,
-    retries = DEFAULT_RETRIES,
+    retries = read ? DEFAULT_RETRIES : 0,
     retryDelayMs = DEFAULT_RETRY_DELAY_MS
   } = options
+  if (!Number.isSafeInteger(retries) || retries < 0 || !Number.isFinite(retryDelayMs) || retryDelayMs < 0)
+    throw new RangeError('Invalid HTTP retry options')
+  if (retries && init.body instanceof ReadableStream)
+    throw new TypeError('Cannot retry a streaming body')
 
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt++) {
+    init.signal?.throwIfAborted()
+    const deadline = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetch(url, {
         ...init,
-        signal: AbortSignal.timeout(timeoutMs)
+        redirect: init.redirect ?? (read ? 'follow' : 'error'),
+        signal: init.signal
+          ? AbortSignal.any([deadline, init.signal])
+          : deadline
       })
       if (!response.ok) {
         const body = await response.text().catch(() => '')
@@ -58,10 +80,12 @@ export async function request(
     }
     catch (error) {
       lastError = error
-      if (attempt === retries || !isRetryable(error)) {
+      if (init.signal?.aborted || attempt === retries || !isRetryable(error)) {
+        if (!read && !(error instanceof HttpError))
+          throw new WriteUnknownError(method, error)
         throw error
       }
-      await new Promise(resolve => setTimeout(resolve, retryDelayMs * 2 ** attempt))
+      await wait(retryDelayMs * 2 ** attempt, undefined, { signal: init.signal ?? undefined })
     }
   }
   throw lastError
@@ -73,7 +97,15 @@ export async function requestJson<T>(
   options: RequestOptions = {}
 ): Promise<T> {
   const response = await request(url, init, options)
-  return (await response.json()) as T
+  try {
+    return await response.json() as T
+  }
+  catch (error) {
+    const method = (init.method ?? 'GET').toUpperCase()
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method))
+      throw new WriteUnknownError(method, error)
+    throw error
+  }
 }
 
 export async function requestBuffer(

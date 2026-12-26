@@ -42,7 +42,14 @@ it('pairs each tool step with a unique HTTP request and omits private data', asy
   expect(events[0]?.id).toBe(events[1]?.id)
   expect(events[2]?.id).toBe(events[3]?.id)
   expect(events[0]?.id).not.toBe(events[2]?.id)
-  expect(events[1]).toMatchObject({ input: 21, output: 4, toolCalls: 1 })
+  expect(events[1]).toMatchObject({
+    input: 21,
+    output: 4,
+    toolCalls: 1,
+    durationMs: expect.any(Number),
+    model: expect.any(String),
+    finishReason: 'tool_calls'
+  })
   expect(JSON.stringify(events)).not.toMatch(/secret|local-key|Check the port/)
 })
 

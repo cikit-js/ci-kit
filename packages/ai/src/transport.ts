@@ -1,4 +1,4 @@
-import { HttpError } from '@ci-kit/http'
+import { HttpError, WriteUnknownError } from '@ci-kit/http'
 import { AiError, classifyStatus } from './errors'
 
 export interface ImageItem {
@@ -30,6 +30,16 @@ export function trimSlash(baseUrl: string): string {
 export function wrapError(error: unknown, provider: { id: string, model: string }, context: string): AiError {
   if (error instanceof AiError)
     return error
+  if (error instanceof WriteUnknownError) {
+    return new AiError({
+      kind: 'network',
+      provider: provider.id,
+      model: provider.model,
+      retryable: false,
+      message: `${context} outcome unknown`,
+      cause: error
+    })
+  }
   if (error instanceof HttpError) {
     const { kind, retryable } = classifyStatus(error.status)
     return new AiError({

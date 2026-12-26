@@ -102,7 +102,7 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
     let outcome = opening
       ? await waitForOpening(initial, Math.min(remaining, state.loaded.table.discussion!.opening!.timeoutMs), controller!)
       : await initial
-    if (!opening && state.options.transportRetries === undefined && !outcome.ok && seat.seat.fallback === 'retry' && outcome.retryable && state.now() < state.deadline) {
+    if (!opening && state.options.transportRetries === undefined && !outcome.ok && seat.seat.fallback === 'retry' && outcome.retryable && outcome.kind !== 'network' && state.now() < state.deadline) {
       await state.sleep(RETRY_BACKOFF_MS)
       if (state.now() < state.deadline && !state.isStopped()) {
         const prior = outcome
