@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs'
+import type { ReleaseChange, ReleaseTarget } from '@ci-kit/release'
 
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
-import { request, requestJson } from '@ci-kit/http'
+import { HttpError, request, requestJson } from '@ci-kit/http'
+import { matchesCommit, syncRelease, syncResource } from '@ci-kit/release'
 
 export interface GitlabClientOptions {
   baseUrl: string
@@ -94,11 +96,71 @@ export class GitlabClient {
       return await this.get<Record<string, unknown>>(`releases/${encodeURIComponent(tagName)}`)
     }
     catch (error) {
-      if (error instanceof Error && error.name === 'HttpError') {
+      if (error instanceof HttpError && error.status === 404) {
         return null
       }
       throw error
     }
+  }
+
+  async tagCommit(tagName: string) {
+    const tag = await this.get<{ commit: { id: string } }>(`repository/tags/${encodeURIComponent(tagName)}`)
+    return tag.commit.id
+  }
+
+  syncRelease(change: ReleaseChange, options: { readOnly?: boolean } = {}) {
+    const { tagName } = change
+    return syncRelease<Record<string, unknown>>(change, {
+      read: async () => {
+        const commit = await this.tagCommit(tagName)
+        const value = await this.getRelease(tagName)
+        if (value && (typeof value.tag_name !== 'string' || (value.description !== null && typeof value.description !== 'string')))
+          throw new Error('Invalid release')
+        return { commit, release: value && {
+          tagName: String(value.tag_name),
+          body: String(value.description ?? ''),
+          value
+        } }
+      },
+      write: options.readOnly
+        ? undefined
+        : (description, existing) => existing
+            ? this.put(`releases/${encodeURIComponent(tagName)}`, { description })
+            : this.createRelease({
+                tagName,
+                name: change.name ?? tagName,
+                ref: change.commit,
+                description
+              })
+    })
+  }
+
+  /** A changed URL needs a caller-supplied previous URL as evidence of ownership. */
+  syncLink(target: ReleaseTarget, link: ReleaseAsset, options: { previousUrl?: string, readOnly?: boolean } = {}) {
+    const path = `releases/${encodeURIComponent(target.tagName)}/assets/links`
+    type Link = ReleaseAsset & { id: number }
+    let update: number | undefined
+    return syncResource<Link>(async () => {
+      if (!matchesCommit(target, await this.tagCommit(target.tagName)))
+        return { status: 'conflict' }
+      const links = await this.paginate<Link>(path)
+      const matches = links.filter(item => item.name === link.name || item.url === link.url)
+      if (!matches.length)
+        return { status: 'missing' }
+      const found = matches[0]!
+      if (matches.length !== 1 || found.name !== link.name)
+        return { status: 'conflict' }
+      if (found.url === link.url && (!link.link_type || found.link_type === link.link_type))
+        return { status: 'ready', value: found }
+      if (!options.previousUrl || found.url !== options.previousUrl || !Number.isSafeInteger(found.id))
+        return { status: 'conflict' }
+      update = found.id
+      return { status: 'missing' }
+    }, options.readOnly
+      ? undefined
+      : () => update === undefined
+          ? this.post(path, link)
+          : this.put(`${path}/${update}`, link))
   }
 
   async createRelease(input: ReleaseInput): Promise<void> {

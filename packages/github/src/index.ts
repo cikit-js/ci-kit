@@ -1,6 +1,10 @@
+import type { ReleaseChange, ReleaseTarget } from '@ci-kit/release'
+import type { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import process from 'node:process'
 import { HttpError, requestJson } from '@ci-kit/http'
+import { matchesCommit, syncRelease, syncResource } from '@ci-kit/release'
 
 const API_VERSION = '2022-11-28'
 
@@ -14,6 +18,8 @@ export interface GitHubClientOptions {
 export interface GitHubReleaseAsset {
   id: number
   name: string
+  digest?: string
+  state?: string
   browser_download_url?: string
   content_type?: string
   size?: number
@@ -84,6 +90,69 @@ export class GitHubClient {
     }
   }
 
+  async tagCommit(tag: string): Promise<string | undefined> {
+    interface Ref { object: { type: string, sha: string } }
+    const path = tag.split('/').map(encodeURIComponent).join('/')
+    if (!path || path.split('/').some(part => part === '.' || part === '..' || !part))
+      throw new Error('Invalid tag')
+    const read = (path: string) => requestJson<Ref>(this.url(path), { headers: this.headers })
+    let { object } = await read(`git/ref/tags/${path}`)
+    for (let i = 0; i < 8 && object.type === 'tag'; i++)
+      object = (await read(`git/tags/${encodeURIComponent(object.sha)}`)).object
+    return object.type === 'commit'
+      ? object.sha
+      : undefined
+  }
+
+  syncRelease(change: ReleaseChange, options: { readOnly?: boolean } = {}) {
+    const { tagName } = change
+    return syncRelease<GitHubRelease>(change, {
+      read: async () => {
+        const commit = await this.tagCommit(tagName)
+        const value = await this.getReleaseByTag(tagName)
+        return { commit, release: value && { tagName: value.tag_name, body: value.body ?? '', value } }
+      },
+      write: options.readOnly
+        ? undefined
+        : (body, existing) => existing
+            ? this.updateRelease(existing.id, { body })
+            : this.createRelease({
+                tagName,
+                name: change.name ?? tagName,
+                body,
+                targetCommitish: change.commit
+              })
+    })
+  }
+
+  /** Missing assets may be added independently. Never replace a file with different bytes. */
+  async syncAsset(target: ReleaseTarget, input: GitHubReleaseAssetInput, options: { readOnly?: boolean } = {}) {
+    const name = input.name ?? input.filePath.split(/[\\/]/).pop()
+    if (!name)
+      throw new Error('Missing asset name')
+    const bytes = await readFile(input.filePath)
+    const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+    let current: GitHubRelease | null = null
+    return syncResource<GitHubReleaseAsset>(async () => {
+      if (!matchesCommit(target, await this.tagCommit(target.tagName)))
+        return { status: 'conflict' }
+      current = await this.getReleaseByTag(target.tagName)
+      if (!current || current.tag_name !== target.tagName)
+        return { status: 'conflict' }
+      const matches = current.assets.filter(a => a.name === name)
+      if (!matches.length)
+        return { status: 'missing' }
+      const asset = matches[0]!
+      if (!asset.digest || asset.state !== 'uploaded')
+        return { status: 'unknown' }
+      if (matches.length !== 1 || asset.digest !== digest)
+        return { status: 'conflict' }
+      return { status: 'ready', value: asset }
+    }, options.readOnly
+      ? undefined
+      : () => this.sendAsset(current!, { ...input, name }, bytes))
+  }
+
   async createRelease(input: GitHubReleaseInput): Promise<GitHubRelease> {
     return requestJson<GitHubRelease>(this.url('releases'), {
       method: 'POST',
@@ -126,6 +195,10 @@ export class GitHubClient {
   }
 
   async uploadReleaseAsset(release: GitHubRelease, input: GitHubReleaseAssetInput): Promise<GitHubReleaseAsset> {
+    return this.sendAsset(release, input, await readFile(input.filePath))
+  }
+
+  private async sendAsset(release: GitHubRelease, input: GitHubReleaseAssetInput, body: Buffer): Promise<GitHubReleaseAsset> {
     const name = input.name ?? input.filePath.split(/[\\/]/).pop()
     if (!name) {
       throw new Error(`Cannot infer release asset name from ${input.filePath}`)
@@ -135,7 +208,6 @@ export class GitHubClient {
     if (input.label !== undefined) {
       url.searchParams.set('label', input.label)
     }
-    const body = await readFile(input.filePath)
     return requestJson<GitHubReleaseAsset>(url.toString(), {
       method: 'POST',
       headers: {

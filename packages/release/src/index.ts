@@ -1,3 +1,5 @@
+export * from './sync'
+
 export type ReleaseChannel = 'beta' | 'production'
 
 export interface ParsedTag {

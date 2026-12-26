@@ -34,7 +34,8 @@
     "stub": "unbuild --stub"
   },
   "dependencies": {
-    "@ci-kit/http": "workspace:*"
+    "@ci-kit/http": "workspace:*",
+    "@ci-kit/release": "workspace:*"
   },
   "publishConfig": {
     "access": "public"

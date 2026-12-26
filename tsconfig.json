@@ -20,6 +20,7 @@
       "@ci-kit/env": [
         "./packages/env/src/index.ts"
       ],
+      "@ci-kit/github": ["./packages/github/src/index.ts"],
       "@ci-kit/gitlab": [
         "./packages/gitlab/src/index.ts"
       ],

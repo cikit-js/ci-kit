@@ -270,12 +270,18 @@ importers:
       '@ci-kit/http':
         specifier: workspace:*
         version: link:../http
+      '@ci-kit/release':
+        specifier: workspace:*
+        version: link:../release
 
   packages/gitlab:
     dependencies:
       '@ci-kit/http':
         specifier: workspace:*
         version: link:../http
+      '@ci-kit/release':
+        specifier: workspace:*
+        version: link:../release
 
   packages/http: {}
 
