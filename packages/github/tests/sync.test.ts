@@ -22,6 +22,19 @@ const tag = {
 }
 afterEach(() => vi.unstubAllGlobals())
 
+it('does not create or patch when a successful lookup returns incomplete data', async () => {
+  for (const payload of [
+    null,
+    { tag_name: 'v1', id: 1 },
+    { tag_name: 'v1', body: '' }
+  ]) {
+    const send = vi.fn().mockResolvedValueOnce(Response.json(tag)).mockResolvedValueOnce(Response.json(payload))
+    vi.stubGlobal('fetch', send)
+    expect(await client.syncRelease(change)).toEqual({ status: 'unknown' })
+    expect(send).toHaveBeenCalledTimes(2)
+  }
+})
+
 it('resolves annotated tags, verifies a lost PATCH and skips identical content', async () => {
   let body = 'manual'
   const writes: string[] = []

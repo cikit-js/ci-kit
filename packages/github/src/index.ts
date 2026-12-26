@@ -78,9 +78,12 @@ export class GitHubClient {
 
   async getReleaseByTag(tagName: string): Promise<GitHubRelease | null> {
     try {
-      return await requestJson<GitHubRelease>(this.url(`releases/tags/${encodeURIComponent(tagName)}`), {
+      const release = await requestJson<GitHubRelease>(this.url(`releases/tags/${encodeURIComponent(tagName)}`), {
         headers: this.headers
       })
+      if (!release || typeof release.tag_name !== 'string')
+        throw new Error('Invalid GitHub release')
+      return release
     }
     catch (error) {
       if (error instanceof HttpError && error.status === 404) {
@@ -110,6 +113,8 @@ export class GitHubClient {
       read: async () => {
         const commit = await this.tagCommit(tagName)
         const value = await this.getReleaseByTag(tagName)
+        if (value && (!Number.isSafeInteger(value.id) || value.id <= 0 || (value.body !== null && typeof value.body !== 'string')))
+          throw new Error('Invalid GitHub release fields')
         return { commit, release: value && { tagName: value.tag_name, body: value.body ?? '', value } }
       },
       write: options.readOnly

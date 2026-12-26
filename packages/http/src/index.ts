@@ -18,6 +18,7 @@ export class HttpError extends Error {
   }
 }
 
+const MAX_TIMER_MS = 2_147_483_647
 const DEFAULT_TIMEOUT_MS = 60_000
 const DEFAULT_RETRIES = 2
 const DEFAULT_RETRY_DELAY_MS = 800
@@ -59,7 +60,9 @@ export async function request(
     retries = read ? DEFAULT_RETRIES : 0,
     retryDelayMs = DEFAULT_RETRY_DELAY_MS
   } = options
-  if (!Number.isSafeInteger(retries) || retries < 0 || !Number.isFinite(retryDelayMs) || retryDelayMs < 0)
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMER_MS)
+    throw new RangeError('Invalid HTTP timeout')
+  if (!Number.isSafeInteger(retries) || retries < 0 || !Number.isFinite(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > MAX_TIMER_MS)
     throw new RangeError('Invalid HTTP retry options')
   if (retries && init.body instanceof ReadableStream)
     throw new TypeError('Cannot retry a streaming body')
@@ -89,7 +92,9 @@ export async function request(
           throw new WriteUnknownError(method, error)
         throw error
       }
-      await wait(retryDelayMs * 2 ** attempt, undefined, { signal: init.signal ?? undefined })
+      await wait(retryDelayMs
+        ? Math.min(MAX_TIMER_MS, retryDelayMs * 2 ** attempt)
+        : 0, undefined, { signal: init.signal ?? undefined })
     }
   }
   throw lastError
@@ -100,9 +105,12 @@ export async function requestJson<T>(
   init: RequestInit = {},
   options: RequestOptions = {}
 ): Promise<T> {
-  const response = await request(url, init, options)
+  return consume(await request(url, init, options), init, response => response.json() as Promise<T>)
+}
+
+async function consume<T>(response: Response, init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> {
   try {
-    return await response.json() as T
+    return await read(response)
   }
   catch (error) {
     const method = (init.method ?? 'GET').toUpperCase()
@@ -117,6 +125,5 @@ export async function requestBuffer(
   init: RequestInit = {},
   options: RequestOptions = {}
 ): Promise<Uint8Array> {
-  const response = await request(url, init, options)
-  return new Uint8Array(await response.arrayBuffer())
+  return consume(await request(url, init, options), init, async response => new Uint8Array(await response.arrayBuffer()))
 }

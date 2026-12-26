@@ -13,6 +13,32 @@ it('does not translate a permission failure to a missing release', async () => {
   await expect(client.getRelease('v1')).rejects.toMatchObject({ status: 403 })
 })
 
+it('refuses to create a release after a malformed successful lookup', async () => {
+  const send = vi.fn().mockResolvedValueOnce(Response.json({
+    commit: { id: target.commit }
+  })).mockResolvedValueOnce(Response.json(null))
+  vi.stubGlobal('fetch', send)
+  expect(await client.syncRelease({
+    ...target,
+    body: 'new',
+    owns: () => true
+  })).toEqual({ status: 'unknown' })
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+it('fails on incomplete pagination without replaying the current page', async () => {
+  for (const next of ['1', 'NaN', '3']) {
+    const send = vi.fn().mockResolvedValueOnce(Response.json([], {
+      headers: { 'x-next-page': next }
+    }))
+    vi.stubGlobal('fetch', send)
+    await expect(client.listPackages()).rejects.toThrow('Invalid GitLab next page')
+    expect(send).toHaveBeenCalledTimes(1)
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json('invalid')))
+  await expect(client.listPackages()).rejects.toThrow('Invalid GitLab page')
+})
+
 it('creates once and checks ownership before updating', async () => {
   let release: Record<string, unknown> | undefined
   const writes: string[] = []

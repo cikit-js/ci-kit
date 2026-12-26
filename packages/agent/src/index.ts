@@ -61,8 +61,11 @@ export function createAgent({ adapter }: { adapter: AgentAdapter }): Agent {
   return {
     async run<T = string>({ output, ...task }: AgentTask & { output?: AgentOutput<T> }) {
       const timeoutMs = task.timeoutMs ?? 180000
-      if (task.sandbox !== 'read-only' || !task.instruction.trim() || !task.cwd.trim() || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
+      if (task.sandbox !== 'read-only' || typeof task.instruction !== 'string' || !task.instruction.trim()
+        || typeof task.cwd !== 'string' || !task.cwd.trim()
+        || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
         throw new AgentError('config')
+      }
       if (task.signal?.aborted)
         throw new AgentError('cancelled')
       let result: Awaited<ReturnType<AgentAdapter['run']>>
@@ -82,7 +85,7 @@ export function createAgent({ adapter }: { adapter: AgentAdapter }): Agent {
         const value = output
           ? output.parse(JSON.parse(message))
           : message
-        if (!message.trim() || value === undefined || (task.accept && !task.accept(message, report)))
+        if (!message.trim() || value === undefined || (task.accept && await task.accept(message, report) !== true))
           throw new Error('Empty response')
         return { value: value as T, report }
       }

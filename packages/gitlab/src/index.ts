@@ -61,12 +61,18 @@ export class GitlabClient {
     while (true) {
       const url = this.url(path, { ...query, per_page: 100, page })
       const response = await request(url, { headers: this.headers })
-      rows.push(...(await response.json()) as T[])
+      const items = await response.json()
+      if (!Array.isArray(items))
+        throw new TypeError('Invalid GitLab page')
+      rows.push(...items)
       const next = response.headers.get('x-next-page')
       if (!next) {
         break
       }
-      page = Number(next)
+      const nextPage = Number(next)
+      if (!/^\d+$/.test(next) || !Number.isSafeInteger(nextPage) || nextPage !== page + 1)
+        throw new Error('Invalid GitLab next page')
+      page = nextPage
     }
     return rows
   }
@@ -93,7 +99,10 @@ export class GitlabClient {
 
   async getRelease(tagName: string): Promise<Record<string, unknown> | null> {
     try {
-      return await this.get<Record<string, unknown>>(`releases/${encodeURIComponent(tagName)}`)
+      const release = await this.get<Record<string, unknown>>(`releases/${encodeURIComponent(tagName)}`)
+      if (!release || typeof release.tag_name !== 'string')
+        throw new Error('Invalid GitLab release')
+      return release
     }
     catch (error) {
       if (error instanceof HttpError && error.status === 404) {
@@ -114,7 +123,7 @@ export class GitlabClient {
       read: async () => {
         const commit = await this.tagCommit(tagName)
         const value = await this.getRelease(tagName)
-        if (value && (typeof value.tag_name !== 'string' || (value.description !== null && typeof value.description !== 'string')))
+        if (value && value.description !== null && typeof value.description !== 'string')
           throw new Error('Invalid release')
         return { commit, release: value && {
           tagName: String(value.tag_name),

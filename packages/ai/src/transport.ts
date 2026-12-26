@@ -23,6 +23,11 @@ export function apiKeyOf(env: NodeJS.ProcessEnv, keyEnv: string, provider?: stri
   return key
 }
 
+export function validateRequestOptions({ retries = 0, timeoutMs = 60_000 }: { retries?: number, timeoutMs?: number }) {
+  if (!Number.isSafeInteger(retries) || retries < 0 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647)
+    throw new AiError({ kind: 'config', message: 'Invalid retries or timeoutMs' })
+}
+
 export function trimSlash(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '')
 }
@@ -30,6 +35,7 @@ export function trimSlash(baseUrl: string): string {
 export function wrapError(error: unknown, provider: { id: string, model: string }, context: string): AiError {
   if (error instanceof AiError)
     return error
+  // Keep the failure class for consumers without exposing signed URLs or response bodies.
   if (error instanceof WriteUnknownError) {
     return new AiError({
       kind: 'network',
@@ -37,7 +43,7 @@ export function wrapError(error: unknown, provider: { id: string, model: string 
       model: provider.model,
       retryable: false,
       message: `${context} outcome unknown`,
-      cause: error
+      cause: new WriteUnknownError(error.method, undefined)
     })
   }
   if (error instanceof HttpError) {
@@ -49,7 +55,7 @@ export function wrapError(error: unknown, provider: { id: string, model: string 
       status: error.status,
       retryable,
       message: `${context} rejected by the provider`,
-      cause: error
+      cause: new HttpError('[redacted]', error.status, '')
     })
   }
   if (error instanceof Error) {
@@ -61,15 +67,13 @@ export function wrapError(error: unknown, provider: { id: string, model: string 
       retryable: !timedOut,
       message: timedOut
         ? `${context} timed out`
-        : `${context} request failed: ${error.message}`,
-      cause: error
+        : `${context} request failed`
     })
   }
   return new AiError({
     kind: 'network',
     provider: provider.id,
     model: provider.model,
-    message: `${context} failed`,
-    cause: error
+    message: `${context} failed`
   })
 }

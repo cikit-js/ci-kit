@@ -32,6 +32,21 @@ function report(): AgentReport {
 }
 const env = { AI_TEXT_PROVIDER: 'minimax-cn', AI_API_KEY: 'fake' }
 
+it('handles malformed JavaScript inputs and waits for the acceptance result', async () => {
+  const run = vi.fn(async () => ({
+    message: 'done',
+    report: report()
+  }))
+  const agent = createAgent({
+    adapter: { run }
+  })
+  await expect(agent.run({ ...task, cwd: null as unknown as string })).rejects.toMatchObject({ kind: 'config' })
+  expect(run).not.toHaveBeenCalled()
+  const accept = (async () => false) as unknown as AgentTask['accept']
+  await expect(agent.run({ ...task, accept })).rejects.toMatchObject({ kind: 'output' })
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
 it('preflights provider capabilities before spawning', async () => {
   const adapter = codex({ executable: 'nonexistent-ci-kit-test-engine', env })
   await expect(adapter.run(task, { type: 'object' })).rejects.toMatchObject({ kind: 'config' })

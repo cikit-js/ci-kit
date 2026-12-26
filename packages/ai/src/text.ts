@@ -10,7 +10,7 @@ import { resolveTextProvider } from './providers'
 import { parseSchemaReply, REPLY_TOOL } from './schema-reply'
 import { mapTextError } from './text-error'
 import { inputSchema, prepareTools } from './text-tools'
-import { apiKeyOf, trimSlash } from './transport'
+import { apiKeyOf, trimSlash, validateRequestOptions } from './transport'
 
 export async function text(options: TextOptions): Promise<AiResult<string>> {
   const env = options.env ?? process.env
@@ -32,8 +32,11 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
   const apiKey = apiKeyOf(env, provider.apiKeyEnv, id)
   const timeout = options.timeoutMs ?? 60_000
   const maxRetries = options.retries ?? 2
-  if (!Number.isSafeInteger(maxRetries) || maxRetries < 0 || !Number.isSafeInteger(timeout) || timeout < 0 || timeout > 2_147_483_647)
-    throw new AiError({ kind: 'config', message: 'Invalid retries or timeoutMs' })
+  validateRequestOptions(options)
+  if (options.maxTokens !== undefined && (!Number.isSafeInteger(options.maxTokens) || options.maxTokens <= 0))
+    throw new AiError({ kind: 'config', message: 'Invalid maxTokens' })
+  if (options.temperature !== undefined && !Number.isFinite(options.temperature))
+    throw new AiError({ kind: 'config', message: 'Invalid temperature' })
 
   function invalid(message: string, rawReply?: string, retryable = true): never {
     throw new AiError({

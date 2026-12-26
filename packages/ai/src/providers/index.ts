@@ -20,8 +20,8 @@ export function resolveTextProvider(env: NodeJS.ProcessEnv = process.env): TextP
 export function resolveImageProvider(env: NodeJS.ProcessEnv = process.env): ImageProvider {
   const id = env.AI_IMAGE_PROVIDER || defaultImageProvider
   const provider = imageProviders[id]
-  if (!provider) {
-    throw new Error(`Unknown AI_IMAGE_PROVIDER: ${id}. Available: ${Object.keys(imageProviders).join(', ')}`)
+  if (!Object.hasOwn(imageProviders, id) || !provider) {
+    throw new AiError({ kind: 'config', message: `Unknown AI_IMAGE_PROVIDER: ${id}. Available: ${Object.keys(imageProviders).join(', ')}` })
   }
   return provider
 }

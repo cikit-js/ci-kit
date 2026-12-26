@@ -6,24 +6,26 @@ import process from 'node:process'
 import { request, requestJson } from '@ci-kit/http'
 import { AiError } from './errors'
 import { resolveImageProvider } from './providers'
-import { apiKeyOf, trimSlash, wrapError } from './transport'
+import { apiKeyOf, trimSlash, validateRequestOptions, wrapError } from './transport'
 
 export async function image(options: ImageOptions): Promise<AiResult<Uint8Array>> {
   const env = options.env ?? process.env
-  const provider = resolveImageProvider(env)
+  const preset = resolveImageProvider(env)
+  const provider = { ...preset, model: env.AI_IMAGE_MODEL || preset.model }
+  validateRequestOptions(options)
   const key = apiKeyOf(env, provider.apiKeyEnv, provider.id)
   const rawSize = options.size ?? env.AI_IMAGE_SIZE ?? provider.defaultSize ?? '1280x720'
   const size = normalizeSize(rawSize, provider)
 
   const body = provider.protocol === 'seedream'
     ? {
-        model: env.AI_IMAGE_MODEL || provider.model,
+        model: provider.model,
         prompt: options.prompt,
         size,
         response_format: 'b64_json'
       }
     : {
-        model: env.AI_IMAGE_MODEL || provider.model,
+        model: provider.model,
         prompt: options.prompt,
         size,
         n: 1
@@ -41,7 +43,7 @@ export async function image(options: ImageOptions): Promise<AiResult<Uint8Array>
     throw wrapError(error, provider, 'image')
   }
 
-  const items = data.data
+  const items = data?.data
   if (!Array.isArray(items) || items.length !== 1) {
     throw new AiError({
       kind: 'output',
@@ -52,15 +54,24 @@ export async function image(options: ImageOptions): Promise<AiResult<Uint8Array>
         : 'none'}`
     })
   }
-  const item = items[0]!
+  const item = items[0]
+  if (!item || typeof item !== 'object') {
+    throw new AiError({
+      kind: 'output',
+      provider: provider.id,
+      model: provider.model,
+      message: 'Invalid image item'
+    })
+  }
   if (item.error) {
+    const code = item.error.code
     throw new AiError({
       kind: 'output',
       provider: provider.id,
       model: provider.model,
       // Only the code is surfaced; provider messages may echo the prompt.
-      message: `Image item failed${item.error.code
-        ? ` with code ${item.error.code}`
+      message: `Image item failed${typeof code === 'string' && /^[\w.-]{1,100}$/.test(code)
+        ? ` with code ${code}`
         : ''}`
     })
   }
@@ -88,13 +99,16 @@ export async function image(options: ImageOptions): Promise<AiResult<Uint8Array>
  * Keep `WxH` in the public API and translate here.
  */
 function normalizeSize(size: string, provider: ImageProvider): string {
-  const [width, height] = size.toLowerCase().split('x')
-  if (!width || !height || !Number.isFinite(Number(width)) || !Number.isFinite(Number(height))) {
+  const [width, height] = typeof size === 'string'
+    ? size.split(/x/i)
+    : []
+  if (!width || !height || !/^\d+x\d+$/i.test(size)
+    || [width, height].some(value => !Number.isSafeInteger(Number(value)) || Number(value) < 1)) {
     throw new AiError({
       kind: 'config',
       provider: provider.id,
       model: provider.model,
-      message: `Invalid size: ${size}. Expected WxH, for example 1280x720`
+      message: 'Invalid size. Expected WxH, for example 1280x720'
     })
   }
   return `${width}${provider.sizeSeparator ?? 'x'}${height}`
@@ -105,11 +119,11 @@ function normalizeSize(size: string, provider: ImageProvider): string {
  * signature is the credential and the host is not the model API.
  */
 async function readImagePayload(item: ImageItem, provider: ImageProvider, timeoutMs?: number, retries?: number): Promise<Uint8Array> {
-  if (item.b64_json) {
+  if (typeof item.b64_json === 'string' && item.b64_json) {
     return new Uint8Array(Buffer.from(item.b64_json, 'base64'))
   }
-  if (item.url) {
-    if (!/^https:\/\//i.test(item.url)) {
+  if (typeof item.url === 'string' && item.url) {
+    if (!/^https:\/\//i.test(item.url) || !URL.canParse(item.url)) {
       throw new AiError({
         kind: 'output',
         provider: provider.id,
