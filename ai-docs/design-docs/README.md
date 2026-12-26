@@ -6,7 +6,8 @@
 
 | 文档 | 主题 | 状态 |
 | --- | --- | --- |
-| [roundtable/](roundtable/README.md) | 圆桌：为多个 AI 席位提供讨论空间 | 设计定稿，代码未实现 |
+| [2026-12-26-lessons-from-practice/](2026-12-26-lessons-from-practice/README.md) | 从项目实践中改进 ci-kit，覆盖[流水线](2026-12-26-lessons-from-practice/01-pipeline.md)、[模型与 Agent](2026-12-26-lessons-from-practice/02-ai-and-agent.md)、[Vercel AI SDK 实测](2026-12-26-lessons-from-practice/02-ai-sdk-experiment.md)和 [Codex CLI 实测](2026-12-26-lessons-from-practice/02-agent-experiment.md) | 架构方向已确认，接口待定 |
+| [roundtable/](roundtable/README.md) | 圆桌：为多个 AI 席位提供讨论空间 | [已有实现](../../packages/roundtable/src/index.ts)，新增策略待讨论 |
 
 ## 约定
 
