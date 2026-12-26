@@ -18,7 +18,7 @@ export function buildVerdictSchema(outputFields?: Record<string, string>): JsonS
       verdict: {
         type: 'string',
         enum: ['pass', 'reject'],
-        description: '审核席位的判断：pass 表示可以继续，reject 表示有问题'
+        description: '本席投票，pass 表示赞成，reject 表示反对'
       },
       reason: {
         type: 'string',
@@ -26,18 +26,18 @@ export function buildVerdictSchema(outputFields?: Record<string, string>): JsonS
       },
       score: {
         type: 'number',
-        description: '你对这份材料的自评，0 到 1'
+        description: '本席给出的评分，范围为 0 到 1'
       },
       issues: {
         type: 'array',
-        description: '需要作者处理的具体问题，每条一句',
+        description: '需要处理的具体问题，每条一句',
         items: { type: 'string' }
       },
       ...(declared.length
         ? {
             output: {
               type: 'object',
-              description: '这场会要交的东西：能定下来就逐项填',
+              description: '本次讨论的产物，按项目定义的字段填写',
               properties: Object.fromEntries(
                 declared.map(key => [
                   key,

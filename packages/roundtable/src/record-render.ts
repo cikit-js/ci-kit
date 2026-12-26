@@ -37,7 +37,7 @@ export function formatShortDuration(ms: number): string {
   return `${hours}h${String(minutes % 60).padStart(2, '0')}m`
 }
 
-/** `格罗姆 🏪 门店读者视角`, the label a reader sees above one paragraph. */
+/** Display name, optional avatar and role above each statement. */
 function statementLabel(statement: Statement, seats: Map<string, Seat>): string {
   const seat = seats.get(statement.seat)
   const name = statement.name || seat?.identity.name || statement.seat

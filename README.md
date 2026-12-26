@@ -1,19 +1,19 @@
 # ci-kit
 
-Reusable building blocks for CI pipelines: AI calls, GitLab releases and packages,
-changelog generation, release tagging and a small fetch wrapper.
+Run AI tasks in CI with typed outputs, shared budgets, resumable steps and verified writes.
+Projects supply their prompts, evaluation rules and delivery logic.
 
 Requires Node.js 22 or later. Use the meta package (`@ci-kit/core`), or install only the part you need.
 
 ```bash
 npx @ci-kit/core changelog --from v1.0.4 --to v1.0.5 --out notes.md
 npx @ci-kit/ai text --prompt-file prompts/review.md --out review.txt
-npx @ci-kit/ai text --prompt-file prompts/write.md --schema-file prompts/article.schema.json --max-tokens 16000 --retries 0 --out article.json
+npx @ci-kit/ai text --prompt-file prompts/check.md --schema-file prompts/check.schema.json --max-tokens 16000 --retries 0 --out checks.json
 npx @ci-kit/ai image --prompt "flat illustration, no text" --size 2560x1440 --out image.png
 npx @ci-kit/changelog --from v1.0.4 --out notes.md
 npx @ci-kit/roundtable init .ci-kit/roundtable
 npx @ci-kit/roundtable check --config .ci-kit/roundtable
-npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "这篇能不能发" --out roundtable-out
+npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "检查本次接口变更对旧调用的影响" --context-file notes.md --out roundtable-out
 ```
 
 ## Packages

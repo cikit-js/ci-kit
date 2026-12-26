@@ -2,7 +2,13 @@
 
 在 Node.js 22+ 中运行多席位讨论。项目通过 `table.md` 声明讨论目标和行为，在 `seats/*.md` 定义角色。省略新增字段时沿用原来的并发讨论和裁决规则。
 
-## 万事屋示例
+## 初始化配置
+
+`npx @ci-kit/roundtable init .ci-kit/roundtable` 生成软件变更讨论示例。四个席位分别关注行为、兼容性、故障恢复和测试。执行 `npx @ci-kit/roundtable check --config .ci-kit/roundtable` 可以离线检查配置。
+
+运行时只读取项目指定的配置。旧版示例中的 `seat.sees` 已移除。自定义配置请删除这个字段并保留自己的角色。只有确定要覆盖示例时才使用 `init --force`。
+
+## ci-kit 自身的发版圆桌
 
 ```yaml
 mode: conversation
@@ -45,7 +51,7 @@ console.log(result.summary.conversation, result.summary.metrics)
 
 `result.used` 保留历史含义，统计历次讨论记录条数。有效台词、模型 HTTP 请求和业务工具调用分别见 `summary.metrics.statements`、`requests` 和 `toolCalls`。请求数未知时返回 `null`，Token 统计缺失时 `usageComplete` 为假。`onUsage` 上报本次新增用量，可传给 Pipeline 的 `ctx.usage`。自定义 `callText(request, turn)` 应将 `request` 转交给 AI 客户端，避免丢失预算和请求记录回调。原单参数调用仍可使用。
 
-## 提纲和评审
+## 方案和评审
 
 `mode: review` 要求有有效投票，再按权重和否决规则裁决。`mode: proposal` 要求交付完整方案，字符串字段写在 `output.fields` 下。设置 `output.strategy: single` 时采用最后一份有效的完整提交，`merge` 允许合并同一次讨论中的字段。查看 `summary.output` 和 `summary.submittedBy` 核对来源。
 
@@ -56,16 +62,16 @@ import { runTypedRoundtable } from '@ci-kit/roundtable/zod'
 import { z } from 'zod'
 
 const result = await runTypedRoundtable({
-  configDir: '.ci-kit/editorial',
+  configDir: '.ci-kit/change-review',
   schema: z.strictObject({
-    candidateId: z.string().min(1),
+    changeId: z.string().min(1),
     title: z.string().min(1),
-    points: z.array(z.int()).min(1)
+    affectedLines: z.array(z.int()).min(1)
   })
 })
 
 if (result.status === 'passed')
-  console.log(result.output?.points)
+  console.log(result.output?.affectedLines)
 ```
 
 `inspectTypedRoundtable` 和 `resumeTypedRoundtable` 使用原 schema 重新验证。工具实现、输入材料版本或无法体现在 JSON Schema 中的校验逻辑改变时，同步更新 `inputVersion`。
@@ -80,12 +86,12 @@ import { defineStage } from '@ci-kit/pipeline'
 import { inspectRoundtable, resumeRoundtable, runRoundtable } from '@ci-kit/roundtable'
 
 const options = {
-  configDir: '.ci-kit/editorial',
-  topic: '本期选题',
+  configDir: '.ci-kit/change-review',
+  topic: '检查本次接口变更对已有调用的影响',
   context: JSON.stringify(materials),
-  inputVersion: 'editorial-v1'
+  inputVersion: 'change-review-v1'
 }
-const runId = `issue-${issueNumber}-editorial`
+const runId = `issue-${issueNumber}-review`
 const outDir = 'meetings'
 const restore = {
   ...options,
@@ -93,7 +99,7 @@ const restore = {
 }
 
 const meeting = defineStage({
-  name: 'editorial',
+  name: 'change-review',
   effect: 'paid',
   input: { ...options, runId },
   async run(ctx) {
