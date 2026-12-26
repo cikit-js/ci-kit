@@ -65,7 +65,14 @@ export interface ToolExecution {
 
 export type ToolExecutor = (call: ToolCall) => Promise<unknown> | unknown
 
+export type TextRequestEvent
+  = | { id: string, type: 'started' }
+    | { id: string, type: 'completed', input?: number, output?: number, toolCalls: number }
+    | { id: string, type: 'failed', status?: number }
+
 export interface TextOptions {
+  /** Awaited before fetch and after each actual request. No prompts or provider payloads. */
+  onRequest?: (event: TextRequestEvent) => void | Promise<void>
   prompt: string
   /** Instance-local preset. Does not change the shared provider registry. */
   provider?: TextProvider
@@ -130,6 +137,10 @@ export interface TokenUsage {
 export interface RequestBudget {
   readonly remaining: number
   reserve: () => boolean
+}
+
+export interface SharedBudget extends RequestBudget {
+  child: (limit: number) => SharedBudget
 }
 
 export interface TextMetrics {

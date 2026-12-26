@@ -1,5 +1,6 @@
 import type { TextProvider } from './providers'
 import type { AiResult, TextOptions } from './types'
+import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { generateText, hasToolCall, Output, stepCountIs, wrapLanguageModel } from 'ai'
@@ -45,20 +46,42 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
     })
   }
 
+  // A single generateText invocation executes model steps and HTTP retries in order.
+  let active: string | undefined
+  async function fail(status?: number) {
+    const id = active
+    active = undefined
+    if (id)
+      await options.onRequest?.({ id, type: 'failed', status })
+  }
   const api = createOpenAICompatible({
     name: id,
     apiKey,
     baseURL: trimSlash(provider.baseUrl),
     supportsStructuredOutputs: native,
     transformRequestBody: body => ({ ...body, stream: false }),
-    fetch(url, init) {
+    async fetch(url, init) {
       const deadline = AbortSignal.timeout(timeout)
       const signal = init?.signal
         ? AbortSignal.any([init.signal, deadline])
         : deadline
       const headers = Object.fromEntries(new Headers(init?.headers))
       meter.reserve(options.budget)
-      return fetch(url, { ...init, headers, signal })
+      if (options.onRequest) {
+        const id = randomUUID()
+        await options.onRequest({ type: 'started', id })
+        active = id
+      }
+      try {
+        const response = await fetch(url, { ...init, headers, signal })
+        if (!response.ok)
+          await fail(response.status)
+        return response
+      }
+      catch (error) {
+        await fail()
+        throw error
+      }
     }
   })
 
@@ -67,9 +90,24 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
     model: api.chatModel(model),
     middleware: {
       async wrapGenerate({ doGenerate }) {
-        const result = await doGenerate()
+        const result = await Promise.resolve(doGenerate()).catch(async (error) => {
+          await fail()
+          throw error
+        })
         const calls = result.content.filter(part => part.type === 'tool-call')
         meter.record(result.usage.raw, calls.length)
+        if (active) {
+          const id = active
+          active = undefined
+          const usage = result.usage.raw as { prompt_tokens?: number, completion_tokens?: number } | undefined
+          await options.onRequest?.({
+            id,
+            type: 'completed',
+            toolCalls: calls.length,
+            input: usage?.prompt_tokens,
+            output: usage?.completion_tokens
+          })
+        }
         const finish = result.finishReason.raw
         if (finish && finish !== 'stop' && !(calls.length && finish === 'tool_calls'))
           invalid('Text generation ended before a complete reply', undefined, finish === 'length')

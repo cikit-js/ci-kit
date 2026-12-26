@@ -3,6 +3,7 @@ import type { LoadedRoundtable } from './config'
 import type { Statement } from './prompt'
 import type { AttemptState, RunState } from './record'
 import { join } from 'node:path'
+import { meetingClient, settleTurn } from './client'
 import { RoundtableConfigError } from './config'
 import { discuss, outputFrom } from './engine'
 import { judgeAttempt, rejectionNotes } from './judgment'
@@ -117,15 +118,14 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
         revisionNotes: state.notes?.length ? state.notes : undefined,
         startedAt: attemptStarted,
         attempt: attemptNumber,
-        callText: options.callText,
+        callText: meetingClient(context),
         tools: options.tools,
         now: context.now,
         writeArtifact: context.writeArtifact,
         checkpoint(statement) {
           attempt.statements.push(statement)
           context.events.statement(statement)
-          state.usage.input += statement.usage?.input ?? 0
-          state.usage.output += statement.usage?.output ?? 0
+          settleTurn(context, statement)
         },
         persist: context.persist,
         events: {
@@ -150,7 +150,7 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
       }
     }
     catch (error) {
-      if (error instanceof RoundtableConfigError) {
+      if (error instanceof RoundtableConfigError || state.pending?.length) {
         throw error
       }
       state.status = 'failed'

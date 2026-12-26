@@ -78,7 +78,8 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     wakeMentioned,
     isStopped: () => stopped,
     stop: (seat: string, error: string) => {
-      abortedBy = { seat, error }
+      if (!abortedBy || error === 'budget-exhausted')
+        abortedBy = { seat, error }
       stopped = true
     }
   }
@@ -116,7 +117,9 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     }
   })))
   const reason = abortedBy
-    ? 'seat-failed'
+    ? abortedBy.error === 'budget-exhausted'
+      ? 'budget-exhausted'
+      : 'seat-failed'
     : now() >= deadline
       ? 'deadline'
       : 'idle'

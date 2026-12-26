@@ -140,6 +140,10 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
 
     await state.land(statement)
     state.wakeMentioned(statement)
+    if (outcome.kind === 'budget') {
+      state.stop(seat.id, 'budget-exhausted')
+      return
+    }
     if (opening && !spoken(statement) && state.loaded.table.discussion?.opening?.fallback === 'abort') {
       state.stop(seat.id, 'Opening failed')
       return

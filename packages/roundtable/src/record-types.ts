@@ -58,7 +58,15 @@ export interface AttemptState {
  *
  * Not an external interface: `--resume` reads it, nothing else should.
  */
+export interface PendingTurn {
+  id: string
+  seatId: string
+  requests: import('@ci-kit/ai').TextRequestEvent[]
+}
+
 export interface RunState {
+  pending?: PendingTurn[]
+  recovered?: { requests: number, unknown: boolean }
   sequence?: number
   reason?: string
   completedEvent?: boolean
