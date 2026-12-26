@@ -65,6 +65,8 @@ console.log(result.get(images), formatReport(result.report))
 
 付费请求只有在服务商明确拒绝时才抛出 `ConfirmedFailure`，下次启动可以重新执行。超时会产生 `paid-unknown`，先在服务商核对用量。确实需要重新付费时，使用原运行参数并传入 `retry: [error.recovery]`。不要自动将上一次错误中的授权传给下一次启动。
 
+付费阶段和步骤可提供只读的 `recover` 回调。已经拿到完整产物时返回 `{ status: 'completed', value }`。可以安全继续时返回 `{ status: 'resume', resume }`，执行器先保存待处理状态再调用 `resume`。仍需核实时返回 `{ status: 'unknown' }`。参见[圆桌恢复示例](../roundtable/README.md#接入-pipeline)。
+
 ### 外部写入
 
 下面假设项目已提供 `article`、`client` 和 `signature`。将 `draft` 排在 `article` 之后，给每个业务操作分配跨运行稳定的唯一 ID。

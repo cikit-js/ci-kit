@@ -2,7 +2,7 @@
 
 [返回整体规划](README.md) · [流水线执行与恢复](01-pipeline.md) · [Vercel AI SDK 实测](02-ai-sdk-experiment.md) · [Codex CLI 实测](02-agent-experiment.md)
 
-**文本调用已接入 Vercel AI SDK。** `@ci-kit/ai` 保留 `text()`、CLI、JSON Schema 和圆桌调用方式，新增 `@ci-kit/ai/zod` 类型入口。生图仍由原有适配器处理。独立的 `@ci-kit/agent` 和流水线集成仍处于设计阶段。详见[迁移后实测](02-ai-sdk-experiment.md#接入-ci-kit-后的复测)。
+**文本调用已接入 Vercel AI SDK。** `@ci-kit/ai` 保留 `text()`、CLI、JSON Schema 和圆桌调用方式，新增 `@ci-kit/ai/zod` 类型入口。生图仍由原有适配器处理。圆桌已接入流水线，独立的 `@ci-kit/agent` 仍处于设计阶段。详见[迁移后实测](02-ai-sdk-experiment.md#接入-ci-kit-后的复测)。
 
 ## 任务放在哪一层
 
@@ -78,7 +78,7 @@
 
 当前入口接受 `budget: createRequestBudget(n)`，在同一进程内共享。`metrics.requests` 统计实际请求尝试，`metrics.steps` 统计收到的模型步骤，`metrics.toolCalls` 包含提交与结束调用。`toolCalls` 数组仍只记录执行了回调的普通工具。`usageComplete` 为假时，`usage` 只含已知消耗。
 
-`text()` 保留原有默认两次重试的上限，由 SDK 统一执行。付费调用可传 `retries: 0`。`typedText()` 默认零重试，显式传入 `repair: true` 时允许对已收到的不合格输出修复一次。含可执行工具的请求不能启用自动修复，避免重复执行操作。圆桌可通过注入的 `callText` 共享预算，流水线汇总仍待接入。
+`text()` 保留原有默认两次重试的上限，由 SDK 统一执行。付费调用可传 `retries: 0`。`typedText()` 默认零重试，显式传入 `repair: true` 时允许对已收到的不合格输出修复一次。含可执行工具的请求不能启用自动修复，避免重复执行操作。圆桌可通过 `ai.budget` 共享父子预算，通过 `onUsage: ctx.usage` 上报本次新增消耗。
 
 一次 `text()` 可以产生多次模型请求。一次请求又可产生多项工具调用。普通调用、圆桌席位、工具循环和输出修复共用调用方传入的预算。每次实际发出请求前原子预留额度，并发席位不能重复使用最后一个名额。按次记录耗时、模型、结束原因、已知用量和工具数量，区分本地执行与终止调用。
 

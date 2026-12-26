@@ -2,7 +2,7 @@
 
 [整体规划](README.md) · [AI 计量与 Pipeline 恢复](03-roundtable-runtime.md) · [原圆桌设计](../roundtable/README.md)
 
-**设计已确认，待实现。** 以下新增配置和接口描述目标行为。现有调用方式见 [RoundtableOptions](../../../packages/roundtable/src/api-types.ts)。
+**已实现。** 参见[配置和接入示例](../../../packages/roundtable/README.md)及 [RoundtableOptions](../../../packages/roundtable/src/api-types.ts)。
 
 一场会仍由多个席位并发讨论，随时读取共享发言池。项目可以指定第一位发言人，或约束每席何时能结束。开场之后自由接话，不安排固定发言顺序。`maxAttempts` 控制裁决未通过后能否重新开会，与每席发言次数分开。
 
@@ -47,7 +47,7 @@ discussion:
 
 1. 预检开场席位存在且已启用。未指定开场时全部席位同时启动。
 2. 指定开场时先调用该席位。首句进入发言池并保存后，其他席位再构建首次请求。开场计入本人发言次数，随后遵循普通接话规则。
-3. 开场等待受会议剩余时间限制。空回复、失败或等待超时时，`continue` 放行其他席位，`abort` 中止本次讨论。超时后迟到的开场回复只核对消耗，避免插入第二份开场白。
+3. 开场等待受会议剩余时间限制。空回复、失败或等待超时时，`continue` 放行其他席位，`abort` 中止本次讨论。超时后取消请求，忽略迟到的台词。无法确认的用量按未知处理。
 4. 银时在已有四次有效发言后，下次请求可以调用结束工具，也可再说一句。第五条台词保留，引擎以达到上限为由结束该席。其他席位独立计数。
 
 `discussion.speaking` 提供全桌默认值。`seats/*.md` 的 `seat.minStatements` 和 `seat.maxStatements` 可分别覆盖。默认最少 0 次，不设发言上限。最小值为非负整数，上限为正整数。最小值不得超过上限。相等时最后一条台词会触发强制结束，不再追加一次提交机会。
@@ -80,7 +80,7 @@ output:
 
 - `single` 从当前讨论中取最后一次通过校验的完整提交，保留提交席位和发言 ID。缺字段、空字段或类型错误的提交不能覆盖有效提纲。避免把两份候选的标题和正文拼到一起。
 - `merge` 沿用[现有按字段提取方式](../../../packages/roundtable/src/engine/discussion-statements.ts)，每个字段取本次讨论中最近的有效值。旧配置默认沿用此策略，新建编前会显式选用 `single`。
-- 模型调用使用工具参数约束，程序在本地再次校验。首版继续支持 `output.fields`，后续允许 TypeScript 调用方通过可选 Zod 入口声明类型。
+- 模型调用使用工具参数约束，程序在本地再次校验。支持 `output.fields`，TypeScript 调用方还可通过 `@ci-kit/roundtable/zod` 声明类型。
 - 项目注册 `topic_history_check`、`industry_news_search`、`industry_news_read` 等工具，席位通过 `seat.tools` 取得授权。工具返回内容只作为资料。需要自主探索仓库时可由[独立研究任务](02-ai-and-agent.md)先准备材料。
 
 ## 调用接口与结果提取

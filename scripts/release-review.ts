@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import type { RoundtableResult } from '@ci-kit/roundtable'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -15,21 +15,6 @@ const GENERATED_END = '<!-- ci-kit:release-review:end -->'
 interface ReleaseHistorySummary {
   commits: unknown[]
   files: unknown[]
-}
-
-interface RoundtableResult {
-  status: string
-  recordPath: string
-  record: {
-    statements: Array<{
-      name: string
-      role: string
-      status: string
-      content: string
-      error?: string
-      finished?: boolean
-    }>
-  }
 }
 
 interface GitHubRelease {
@@ -128,21 +113,13 @@ function renderGeneratedSection(input: {
   return lines.join('\n')
 }
 
-function renderConversation(record: RoundtableResult['record']): string {
-  const lines = record.statements.flatMap((statement) => {
-    if (statement.status === 'failed') {
-      return [`- ${statement.name}：发言失败（${statement.error || '未知错误'}）`]
-    }
-    if (statement.status !== 'completed' || !statement.content.trim()) {
-      return []
-    }
-    const content = statement.content.replace(/\r?\n+/g, ' ').trim()
-    if (!content) {
-      return []
-    }
-    const finished = statement.finished === true
-    return [`- ${statement.name}：${content}${finished ? ' ✔' : ''}`]
+function renderConversation(summary: RoundtableResult['summary']): string {
+  const lines = summary.conversation.map(({ name, content, finished }) => {
+    const line = content.replace(/\r?\n+/g, ' ').trim()
+    return `- ${name}：${line}${finished ? ' ✔' : ''}`
   })
+  for (const failure of summary.failures)
+    lines.push(`- ${failure.name}：发言失败（${failure.reason}）`)
   return lines.join('\n\n')
 }
 
@@ -162,21 +139,6 @@ async function loadPackages(): Promise<Packages> {
     readEnvFile: env.readEnvFile as Packages['readEnvFile'],
     applyEnv: env.applyEnv as Packages['applyEnv']
   }
-}
-
-function logFailedReply(input: string): void {
-  if (!input) {
-    console.error('（没有收到模型回复）')
-    return
-  }
-  if (process.env.GITHUB_ACTIONS !== 'true') {
-    console.error(input)
-    return
-  }
-  const marker = randomUUID()
-  console.error(`::stop-commands::${marker}`)
-  console.error(input)
-  console.error(`::${marker}::`)
 }
 
 async function writeArtifacts(tag: string, context: string, result: RoundtableResult | undefined, transcript: string, failure: string | undefined): Promise<void> {
@@ -223,10 +185,11 @@ async function main(): Promise<void> {
       context,
       outDir: join(ROOT, 'roundtable-out'),
       env: process.env,
-      onProgress: (line: string) => console.error(line),
-      onFailedReply: logFailedReply
+      onProgress: (line: string) => console.error(line)
     })
-    transcript = renderConversation(result.record)
+    transcript = renderConversation(result.summary)
+    const { statements, requests, inputTokens, outputTokens, usageComplete } = result.summary.metrics
+    console.log(`圆桌发言 ${statements} 条，模型请求 ${requests ?? '未知'} 次，输入 ${inputTokens}，输出 ${outputTokens}，用量${usageComplete ? '完整' : '不完整'}`)
   }
   catch (error) {
     failure = errorMessage(error)

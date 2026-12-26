@@ -1,5 +1,14 @@
 ---
 title: 万事屋发版吐槽
+mode: conversation
+discussion:
+  opening:
+    seat: gintoki
+    timeoutMs: 30000
+    fallback: continue
+  speaking:
+    minStatements: 4
+    maxStatements: 5
 durationMs: 300000
 maxPoolTokens: 24000
 threshold: 0.5

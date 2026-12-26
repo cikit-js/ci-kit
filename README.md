@@ -29,7 +29,7 @@ npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "这篇能不能�
 | `@ci-kit/env` | Read `.env`, export without breaking JSON values, redact |
 | `@ci-kit/release` | Semver bump, beta/production tag naming, build numbers |
 | `@ci-kit/http` | fetch with timeout, retry and typed errors |
-| `@ci-kit/roundtable` | One timed discussion among AI seats that share a pool of statements, then a program-made verdict |
+| [`@ci-kit/roundtable`](packages/roundtable/README.md) | Resumable conversations, proposals and reviews with shared AI budgets and typed results |
 
 ## AI providers
 

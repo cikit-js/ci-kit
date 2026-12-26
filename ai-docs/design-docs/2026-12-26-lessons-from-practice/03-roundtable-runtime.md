@@ -2,9 +2,9 @@
 
 [圆桌讨论与会议产物](03-roundtable.md) · [模型调用](02-ai-and-agent.md) · [流水线](01-pipeline.md)
 
-**设计已确认，待实现。** 一场圆桌对应一个 Pipeline Stage 或 Step。席位并发、谁能接话和每次发言的保存由 Roundtable 管理。把每次发言都交给当前的串行 Step 队列会改变讨论顺序。
+**已实现，参见[调用示例](../../../packages/roundtable/README.md)。** 一场圆桌对应一个 Pipeline Stage 或 Step。席位并发、谁能接话和每次发言的保存由 Roundtable 管理。把每次发言都交给当前的串行 Step 队列会改变讨论顺序。
 
-## 先修复已经复现的中断风险
+## 中断风险复现与修复
 
 用 draft-flow 的三席配置和模拟模型做了一次本地检查。三个请求同时开始，第一席返回台词和结束信号，另外两席保持等待。收到第一条完成通知后等待 350 毫秒，读取 `state.json`，再放行其余两席。每个响应模拟 10 个输入 Token 和 3 个输出 Token。
 
@@ -13,7 +13,7 @@
 | 其余两席等待时的 `state.json` | 1 | 0 | 0 / 0 |
 | 全部结束后的 `record.json` | 3 | 3 | 30 / 9 |
 
-[讨论引擎](../../../packages/roundtable/src/engine/discussion.ts)复制发言池，[席位循环](../../../packages/roundtable/src/engine/discussion-seat.ts)追加发言后触发保存，[运行器](../../../packages/roundtable/src/runner-loop.ts)却要等整场讨论返回才把新增记录和用量合入状态。在两者之间退出会丢失已完成的工作。现有[续跑测试](../../../packages/roundtable/tests/e2e-resume.test.ts)手工准备了已保存的发言，需另测真实进程退出前的文件。
+旧版本在整场讨论返回后才合并新增记录和用量。现在[讨论引擎](../../../packages/roundtable/src/engine/discussion.ts)通过[运行器](../../../packages/roundtable/src/runner-loop.ts)逐条保存，再通知调用方。[子进程回归测试](../../../packages/roundtable/tests/resume-integration.test.ts)在第一条完成事件时退出，核对磁盘上的发言、已知用量和未完成请求，再验证恢复行为。
 
 ## 包之间的约定
 
@@ -24,7 +24,7 @@
 | `@ci-kit/pipeline` | 识别逻辑任务与输入版本，保存阶段结果和运行报告，控制未知付费操作的重试授权 |
 | 调用项目 | 组合各包，提供人物、工具、材料、存储位置和失败后的业务选择 |
 
-Roundtable 继续依赖 AI，Pipeline 保持零运行时依赖。两者通过业务阶段回调协作。下例展示拟议的调用方式，省略业务依赖和中断后的状态检查。
+Roundtable 继续依赖 AI，Pipeline 保持零运行时依赖。两者通过业务阶段回调协作。下例展示预算与计量的接入方式，省略业务依赖和中断后的状态检查。
 
 ```ts
 const budget = createRequestBudget(100)
@@ -60,7 +60,7 @@ const meeting = defineStage({
 })
 ```
 
-`ai`、`budget.child`、`onUsage`、`onEvent` 和 `summary` 为计划新增的接口。`ai.provider` 可使用预设 ID，由圆桌适配为 AI 客户端接受的实例。现有 `env` 和调用方注入的 `callText` 继续可用。显式传入的模型配置优先，凭据不写入运行报告。
+`ai.provider` 可使用预设 ID，由圆桌适配为 AI 客户端接受的实例。现有 `env` 和调用方注入的 `callText` 继续可用。显式传入的模型配置优先，凭据不写入运行报告。
 
 ## 预算和计量
 
@@ -104,7 +104,7 @@ const meeting = defineStage({
 
 ### Pipeline 如何接回未完成的会议
 
-目前 Pipeline 的 `paid-unknown` 会先拦截回调。需要新增通用的**只读恢复检查**，在授权重发之前执行。由项目提供检查函数，Pipeline 只处理结论。
+Pipeline 在重发未知付费操作前调用项目的 `recover`，由它通过 `inspectRoundtable` 只读检查会议。见[阶段恢复示例](../../../packages/roundtable/README.md#接入-pipeline)。
 
 | 检查结论 | 下一步 |
 | --- | --- |
@@ -126,4 +126,18 @@ const meeting = defineStage({
 | 5 | Pipeline 恢复与用量联动 | 会议完成后、阶段落盘前退出，重启补记结果且新增请求为零。未确认请求保持阻断 |
 | 6 | 产物策略及可选 Zod 入口 | 两份不同候选的残缺提纲无法拼成 `single` 成果。旧 `merge` 记录仍可读取 |
 
-常规 CI 使用模拟模型、受控时钟和独立子进程。迁移前再用 MiniMax-M4 分别验证 flash-debug 万事屋吐槽、企业号编前会和 ci-kit 发版讨论。保存请求数、耗时、Token、结束原因及产物校验结果。三场真实模型验证属于后续开发验收。
+常规 CI 使用模拟模型、受控时钟和独立子进程。
+
+## MiniMax-M4 本地实测
+
+三场会议分别运行在独立的付费阶段中，状态均为 `passed`，用量完整。用相同输入重跑时均复用检查点，新增请求为零。耗时取当次会议摘要，供估算用量参考。
+
+| 场景 | 耗时 | 发言 | 请求 | 业务工具调用 | 输入 / 输出 Token |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 个人号讨论 flash-debug | 20 秒 | 15 | 15 | 0 | 37,269 / 1,481 |
+| 企业号模拟编前会 | 18 秒 | 15 | 24 | 9 | 24,117 / 2,799 |
+| ci-kit 发版讨论 | 18 秒 | 15 | 15 | 0 | 26,448 / 1,141 |
+
+个人号和发版讨论均使用项目的万事屋角色，由银时开场，三席各发言五次后达到上限。企业号使用五个模拟角色、合成材料和本地只读工具。资讯席在发言 `1-15` 提交了候选 `C01` 的完整方案，`single` 校验通过。实测版本将这三场的结束原因统一记为 `idle`，后续已细分结束原因。
+
+另用 Zod 入口独立验证了一次数组和数字字段。耗时约 2 秒，1 次请求，输入 721、输出 150 Token。返回的 `candidateId` 为 `C01`，`points` 为 `[1, 3]`，重新读取时通过相同 schema 校验。以上验证没有写入微信或发布 Release。
