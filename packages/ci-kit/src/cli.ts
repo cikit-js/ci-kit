@@ -27,11 +27,15 @@ cli
     const { bumpVersion, formatProductionTag, nextBetaTag, parseTag } = await import('@ci-kit/release')
     const tags = (options.tags ?? '').split(',').map(tag => tag.trim()).filter(Boolean)
     const version = options.version
-    if (!version) {
-      throw new Error('--version is required')
-    }
+    const bump = options.bump ?? 'patch'
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version))
+      throw new Error('--version is required in major.minor.patch format')
+    if (options.channel !== 'production' && options.channel !== 'beta')
+      throw new Error('--channel must be beta or production')
+    if (bump !== 'patch' && bump !== 'minor' && bump !== 'major')
+      throw new Error('--bump must be patch, minor or major')
     if (options.channel === 'production') {
-      process.stdout.write(`${formatProductionTag(bumpVersion(version, (options.bump ?? 'patch') as 'patch' | 'minor' | 'major'))}\n`)
+      process.stdout.write(`${formatProductionTag(bumpVersion(version, bump))}\n`)
       return
     }
     const betaVersion = tags
@@ -60,8 +64,22 @@ cli
   })
 
 cli.help()
-cli.version(pkg.version)
-cli.parse()
+// cac treats global --version as a boolean, even on commands taking a value.
+if (process.argv[2] !== 'release-next')
+  cli.version(pkg.version)
+try {
+  cli.parse(process.argv, { run: false })
+  if (!cli.matchedCommand && cli.args.length && !cli.options.help)
+    throw new Error('Unknown command')
+  await cli.runMatchedCommand()
+}
+catch (error) {
+  const message = error instanceof Error
+    ? error.message.split('\n')[0]
+    : 'Command failed'
+  process.stderr.write(`ci-kit: ${message}\n`)
+  process.exitCode = 1
+}
 
 async function output(content: string, path?: string): Promise<void> {
   if (!path) {

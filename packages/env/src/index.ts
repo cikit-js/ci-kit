@@ -51,8 +51,14 @@ export function applyEnv(entries: EnvEntry[], target: NodeJS.ProcessEnv = proces
  */
 export function toShellExports(entries: EnvEntry[]): string {
   return entries
-    .map(({ key, value }) => `export ${key}=${shellQuote(value)}`)
+    .map(({ key, value }) => `export ${validateKey(key)}=${shellQuote(value)}`)
     .join('\n')
+}
+
+function validateKey(key: string) {
+  if (!/^[A-Z_]\w*$/i.test(key))
+    throw new TypeError('Invalid environment variable name')
+  return key
 }
 
 function shellQuote(value: string): string {
@@ -69,7 +75,7 @@ export function maskValue(value: string): string {
 export function redact(entries: EnvEntry[], keys: string[] = ['KEY', 'TOKEN', 'SECRET', 'PASSWORD']): EnvEntry[] {
   return entries.map(({ key, value }) => ({
     key,
-    value: keys.some(fragment => key.toUpperCase().includes(fragment))
+    value: keys.some(fragment => key.toUpperCase().includes(fragment.toUpperCase()))
       ? maskValue(value)
       : value
   }))

@@ -263,7 +263,10 @@ cli.version(pkg.version)
 // cac throws on an unknown flag instead of reporting it; keep its message but
 // route it through the same one-line, exit-2 contract as every other usage error.
 try {
-  cli.parse()
+  cli.parse(process.argv, { run: false })
+  if (!cli.matchedCommand && cli.args.length && !cli.options.help)
+    throw new UsageError('Unknown command')
+  await cli.runMatchedCommand()
 }
 catch (error) {
   fail(error)

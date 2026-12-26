@@ -2,7 +2,7 @@
   "name": "@ci-kit/core",
   "type": "module",
   "version": "0.6.1",
-  "description": "Meta package that re-exports every ci-kit module",
+  "description": "CI command line and shared AI, roundtable and release clients",
   "author": "imba97",
   "license": "MIT",
   "homepage": "https://github.com/cikit-js/ci-kit#readme",

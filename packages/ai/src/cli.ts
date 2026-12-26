@@ -20,9 +20,12 @@ function readPrompt(prompt?: string, promptFile?: string, vars: Record<string, s
 }
 
 function optionalNumber(value: string | undefined): number | undefined {
-  return value === undefined
-    ? undefined
-    : Number(value)
+  if (value === undefined)
+    return undefined
+  const number = Number(value)
+  if (!Number.isFinite(number))
+    throw new TypeError('Expected a numeric option')
+  return number
 }
 
 /** Print a structured line for failures so CI logs stay greppable. */
@@ -51,14 +54,17 @@ cli
   .option('--out <path>', 'Write result to file')
   .option('--timeout <ms>', 'Request timeout in milliseconds')
   .action(async (options: Record<string, string | boolean | undefined>) => {
-    const vars: Record<string, string> = {}
-    for (const [key, value] of Object.entries(options)) {
-      if (key.startsWith('var') && typeof value === 'string') {
-        const [k, v = ''] = value.split('=')
-        vars[k!] = v
-      }
-    }
     try {
+      const vars: Record<string, string> = Object.create(null)
+      const entries = options.var ?? []
+      for (const entry of Array.isArray(entries)
+        ? entries
+        : [entries]) {
+        const match = typeof entry === 'string' && /^(\w+)=([\s\S]*)$/.exec(entry)
+        if (!match)
+          throw new Error('Expected --var name=value')
+        vars[match[1]!] = match[2]!
+      }
       const result = await text({
         prompt: readPrompt(options.prompt as string | undefined, options.promptFile as string | undefined, vars),
         system: options.system as string | undefined,
@@ -113,4 +119,12 @@ cli
 
 cli.help()
 cli.version(pkg.version)
-cli.parse()
+try {
+  cli.parse(process.argv, { run: false })
+  if (!cli.matchedCommand && cli.args.length && !cli.options.help)
+    throw new Error('Unknown command')
+  await cli.runMatchedCommand()
+}
+catch (error) {
+  reportError(error)
+}

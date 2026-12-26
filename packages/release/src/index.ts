@@ -50,10 +50,13 @@ export type BumpKind = 'patch' | 'minor' | 'major'
 
 export function bumpVersion(version: string, kind: BumpKind): string {
   const parts = version.split('.').map(Number)
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+  if (!/^\d+\.\d+\.\d+$/.test(version) || parts.some(part => !Number.isSafeInteger(part))) {
     throw new Error(`Invalid version: ${version}`)
   }
   const [major = 0, minor = 0, patch = 0] = parts
+  const index = (['major', 'minor', 'patch'] as const).indexOf(kind)
+  if (index < 0 || parts[index] === Number.MAX_SAFE_INTEGER)
+    throw new Error('Invalid version bump')
   switch (kind) {
     case 'major':
       return `${major + 1}.0.0`
