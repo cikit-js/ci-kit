@@ -141,13 +141,18 @@ Use [verified releases](ai-docs/design-docs/2026-12-26-lessons-from-practice/04-
 
 ```bash
 pnpm install
-pnpm stub        # link packages for local development
+pnpm exec simple-git-hooks
+pnpm check:lines
+pnpm build
 pnpm typecheck
 pnpm test
 pnpm lint
-pnpm build
-pnpm release     # bumpp -r
 ```
+
+Keep handwritten source files and tests within 300 lines, including comments and blank lines.
+`pnpm check:lines` scans tracked and unignored new files, excluding generated files and build output.
+The pre-commit hook runs the same check on staged content after formatting. Both release workflows check the entire checkout.
+
 ## Release
 
 Versioning is `bumpp -r`: it bumps every package, commits, tags, and pushes.

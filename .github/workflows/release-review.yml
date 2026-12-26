@@ -35,6 +35,9 @@ jobs:
       - name: install
         run: pnpm install --frozen-lockfile
 
+      - name: check source file length
+        run: pnpm check:lines
+
       - name: pull env store
         env:
           INITX_ENV_TOKEN: ${{ secrets.INITX_ENV_TOKEN }}

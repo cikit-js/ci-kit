@@ -46,6 +46,7 @@ jobs:
       # 先跑测试会报 Failed to resolve entry for package。
       - name: verify
         run: |
+          pnpm check:lines
           pnpm -r run build
           pnpm -r run typecheck
           pnpm test
