@@ -1,0 +1,60 @@
+{
+  "name": "@ci-kit/review",
+  "type": "module",
+  "version": "0.6.1",
+  "description": "Incremental checks and resumable revision loops for CI",
+  "author": "imba97",
+  "license": "MIT",
+  "homepage": "https://github.com/cikit-js/ci-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cikit-js/ci-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cikit-js/ci-kit/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "typecheck": "tsc --noEmit",
+    "stub": "unbuild --stub"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@ci-kit/ai": "workspace:^",
+    "@ci-kit/pipeline": "workspace:^",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@ci-kit/ai": {
+      "optional": true
+    },
+    "@ci-kit/pipeline": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ci-kit/ai": "workspace:*",
+    "@ci-kit/pipeline": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

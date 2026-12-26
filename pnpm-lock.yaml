@@ -291,6 +291,18 @@ importers:
 
   packages/release: {}
 
+  packages/review:
+    devDependencies:
+      '@ci-kit/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@ci-kit/pipeline':
+        specifier: workspace:*
+        version: link:../pipeline
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/roundtable:
     dependencies:
       '@ci-kit/ai':
