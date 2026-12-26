@@ -2,7 +2,7 @@
 
 [返回整体规划](README.md) · [流水线执行与恢复](01-pipeline.md) · [Vercel AI SDK 实测](02-ai-sdk-experiment.md) · [Codex CLI 实测](02-agent-experiment.md)
 
-**已确认选型，尚未迁移。** 保留 `@ci-kit/ai` 的包名和对外入口，通用模型调用迁移到 Vercel AI SDK。规划独立的 `@ci-kit/agent`，运行工具由调用方显式选择。MiniMax-M4 已分别完成 SDK 定向核查和 Codex CLI 整仓研究。以下新增接口与执行策略属于设计草案。
+**文本调用已接入 Vercel AI SDK。** `@ci-kit/ai` 保留 `text()`、CLI、JSON Schema 和圆桌调用方式，新增 `@ci-kit/ai/zod` 类型入口。生图仍由原有适配器处理。独立的 `@ci-kit/agent` 和流水线集成仍处于设计阶段。详见[迁移后实测](02-ai-sdk-experiment.md#接入-ci-kit-后的复测)。
 
 ## 任务放在哪一层
 
@@ -19,12 +19,12 @@
 ## 依赖策略
 
 - `@ci-kit/ai` 保留模型配置、CI 命令、服务商预设、错误分类、脱敏、预算和统计。采用 [AI SDK Core](https://ai-sdk.dev/docs/introduction) 处理通用生成和工具循环。首选 [OpenAI Compatible Provider](https://ai-sdk.dev/providers/openai-compatible-providers) 连接现有文本端点。直接访问项目选定的服务商，无需配置 Vercel 托管服务。
-- 迁移后仅将通用调用必需的 `ai` 和通用协议适配器作为 AI 包的常规依赖。专用 Provider、类型适配器按需加载。安装前检查锁文件和打包产物，确认 SDK 自身的必需依赖，不能只看顶层声明。
+- AI 包使用 `ai@7.1.9` 和 `@ai-sdk/openai-compatible@3.0.107`。两者都要求 Zod 作为 peer，包内提供 `zod@4.6.7`，调用方按需从 `@ci-kit/ai/zod` 导入 `typedText`。主入口的类型声明仍使用 ci-kit 自有类型。SDK 间接引入 Gateway，发往已选服务商的请求使用其直连地址。
 - `@ci-kit/agent` 的 Codex CLI 适配器使用 Node.js 进程接口。只有选择它时才检查可执行文件和版本。缺失时给出明确错误，不自动安装、不静默切换引擎或模型。
 - 如后续确需 Codex SDK，用可选 peer 依赖和独立子路径，运行时延迟导入。构建时 external，默认导出与声明文件均不引用缺席的 SDK 类型。其他引擎按相同方式接入。
 - `@ci-kit/core` 不因聚合导出引入任何 Agent 运行工具。`@ci-kit/pipeline` 可以独立安装。新包不要求现有圆桌调用方切换到 Agent。首版不增加 [HarnessAgent](https://ai-sdk.dev/docs/ai-sdk-harnesses/overview) 这一层依赖。
 
-**最低版本统一为 Node.js 22。** [仓库根配置](../../../package.json)和各发布包声明 `>=22.0.0`，与[发版工作流](../../../.github/workflows/release.yaml)使用的主版本一致。实测的 `ai@7.1.20` 和 `@ai-sdk/openai-compatible@3.0.112` 均声明 `>=22`。迁移时在 Node.js 22 上验证安装、类型声明、工具循环与计量。
+**最低版本统一为 Node.js 22。** [仓库根配置](../../../package.json)和各发布包声明 `>=22.0.0`，与[发版工作流](../../../.github/workflows/release.yaml)使用的主版本一致。最初实验的 `ai@7.1.20` 依赖链中，`@vercel/oidc@6.0.4` 被工作区的 pnpm 信任策略拒绝。正式接入保留原策略，选用通过检查且底层 Provider 版本匹配的组合。
 
 ## 模型调用的兼容边界
 
@@ -75,6 +75,10 @@
 例如 `store:56` 证明 `list` 的默认上限，`store:82` 证明订阅时沿用了这个上限。仅有一处无法证明整个结论。文件映射、必读材料和核查规则由项目维护，通用包记录工具执行与校验结果。材料已齐时可以试验下一步只允许提交，先对比准确率、耗时和用量，再决定是否推广。
 
 ## 请求预算、失败和计量
+
+当前入口接受 `budget: createRequestBudget(n)`，在同一进程内共享。`metrics.requests` 统计实际请求尝试，`metrics.steps` 统计收到的模型步骤，`metrics.toolCalls` 包含提交与结束调用。`toolCalls` 数组仍只记录执行了回调的普通工具。`usageComplete` 为假时，`usage` 只含已知消耗。
+
+`text()` 保留原有默认两次重试的上限，由 SDK 统一执行。付费调用可传 `retries: 0`。`typedText()` 默认零重试，显式传入 `repair: true` 时允许对已收到的不合格输出修复一次。含可执行工具的请求不能启用自动修复，避免重复执行操作。圆桌可通过注入的 `callText` 共享预算，流水线汇总仍待接入。
 
 一次 `text()` 可以产生多次模型请求。一次请求又可产生多项工具调用。普通调用、圆桌席位、工具循环和输出修复共用调用方传入的预算。每次实际发出请求前原子预留额度，并发席位不能重复使用最后一个名额。按次记录耗时、模型、结束原因、已知用量和工具数量，区分本地执行与终止调用。
 
@@ -160,6 +164,6 @@ const result = await researcher.run({
 
 ### 待定问题
 
-- 专用 Provider 和 Schema 适配器如何拆分？优先使用子路径和可选 peer，先测安装体积与类型兼容性。
+- 后续专用 Provider 如何拆分？优先使用子路径和可选 peer，先测安装体积与类型兼容性。
 - 是否提供独立的 Codex SDK 适配器？先以 CLI 验证研究任务，遇到具体的会话或控制需求再决定。
 - 如何向高级调用方开放模型实例？优先保留稳定的 ci-kit 返回类型，底层实例仅作为显式扩展入口。

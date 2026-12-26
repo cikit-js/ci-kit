@@ -1,22 +1,5 @@
-import type { TextProvider } from './providers'
 import { HttpError } from '@ci-kit/http'
 import { AiError, classifyStatus } from './errors'
-
-export interface ChatResponse {
-  choices?: Array<{
-    message?: {
-      content?: string
-      reasoning_content?: string
-      tool_calls?: Array<{
-        id?: string
-        type?: string
-        function?: { name?: string, arguments?: string }
-      }>
-    }
-    finish_reason?: string
-  }>
-  usage?: { prompt_tokens?: number, completion_tokens?: number }
-}
 
 export interface ImageItem {
   b64_json?: string
@@ -79,8 +62,4 @@ export function wrapError(error: unknown, provider: { id: string, model: string 
     message: `${context} failed`,
     cause: error
   })
-}
-
-export function supportsToolCalling(provider: TextProvider): boolean {
-  return provider.supportsTools === true
 }

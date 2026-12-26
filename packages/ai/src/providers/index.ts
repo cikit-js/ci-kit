@@ -1,5 +1,6 @@
 import type { ImageProvider, TextProvider } from './types'
 import process from 'node:process'
+import { AiError } from '../errors'
 import { defaultImageProvider, imageProviders } from './image'
 import { defaultTextProvider, textProviders } from './text'
 
@@ -10,8 +11,8 @@ export type * from './types'
 export function resolveTextProvider(env: NodeJS.ProcessEnv = process.env): TextProvider {
   const id = env.AI_TEXT_PROVIDER || defaultTextProvider
   const provider = textProviders[id]
-  if (!provider) {
-    throw new Error(`Unknown AI_TEXT_PROVIDER: ${id}. Available: ${Object.keys(textProviders).join(', ')}`)
+  if (!Object.hasOwn(textProviders, id) || !provider) {
+    throw new AiError({ kind: 'config', message: `Unknown AI_TEXT_PROVIDER: ${id}. Available: ${Object.keys(textProviders).join(', ')}` })
   }
   return provider
 }

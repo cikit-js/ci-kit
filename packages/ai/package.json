@@ -17,6 +17,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./zod": {
+      "types": "./dist/zod.d.mts",
+      "import": "./dist/zod.mjs"
     }
   },
   "main": "./dist/index.mjs",
@@ -37,8 +41,11 @@
     "stub": "unbuild --stub"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.107",
     "@ci-kit/http": "workspace:*",
-    "cac": "^7.1.0"
+    "ai": "7.1.9",
+    "cac": "^7.1.0",
+    "zod": "4.6.7"
   },
   "publishConfig": {
     "access": "public"

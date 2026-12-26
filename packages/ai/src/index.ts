@@ -1,5 +1,6 @@
 export * from './errors'
 export { detectImageFormat, image } from './image'
+export { createRequestBudget } from './meter'
 export * from './providers'
 export { text } from './text'
 export * from './types'

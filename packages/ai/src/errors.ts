@@ -1,3 +1,5 @@
+import type { TextMetrics, TokenUsage } from './types'
+
 /**
  * Structured AI failures.
  *
@@ -20,6 +22,8 @@ export type AiErrorKind
     | 'output'
   /** Local configuration problem, before any network call. */
     | 'config'
+  /** A caller-supplied shared budget prevented another request. */
+    | 'budget'
 
 export interface AiErrorInit {
   kind: AiErrorKind
@@ -34,6 +38,8 @@ export interface AiErrorInit {
 }
 
 export class AiError extends Error {
+  usage?: TokenUsage
+  metrics?: TextMetrics
   readonly kind: AiErrorKind
   readonly provider?: string
   readonly model?: string

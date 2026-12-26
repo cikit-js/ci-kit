@@ -11,6 +11,9 @@
       "@ci-kit/ai": [
         "./packages/ai/src/index.ts"
       ],
+      "@ci-kit/ai/zod": [
+        "./packages/ai/src/zod.ts"
+      ],
       "@ci-kit/changelog": [
         "./packages/changelog/src/index.ts"
       ],

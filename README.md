@@ -40,6 +40,7 @@ src/providers/
 ├── types.ts
 ├── text/
 │   ├── dashscope.ts  # DashScope compatible mode, ZHIPU/GLM-5.3-Flash
+│   ├── minimax.ts    # MiniMax and MiniMax China
 │   └── openai.ts     # any OpenAI compatible endpoint + factory
 └── image/
     ├── seedream.ts   # Volcengine Ark Seedream
@@ -56,7 +57,10 @@ src/providers/
 | `AI_IMAGE_MODEL` | provider default | overrides the image model |
 | `AI_IMAGE_SIZE` | provider default | default image size when a call omits `size` |
 
-The text registry also includes `minimax`, using MiniMax's OpenAI-compatible ChatCompletion v2 endpoint with `MiniMax-M3.1-Flash` as its default model.
+Text generation uses Vercel AI SDK with a direct connection to the selected Chat Completions endpoint.
+`minimax` keeps its existing endpoint and `MiniMax-M3.1-Flash` default.
+`minimax-cn` selects `https://api.minimax.cn/v1` and defaults to `MiniMax-M4`.
+Pass `provider` to `text()` to use an instance-local preset without changing the registry.
 
 Adding a provider is one file plus one line in the matching `index.ts`; the CLI and the
 calling project do not change. Public sizes are always `WxH`, and each provider declares
@@ -82,29 +86,53 @@ reports `usage` and `finishReason`, and fails when the provider ends with a reas
 than `stop` for plain text. Pass `schema` to collect the final reply through the
 `submit_reply` tool. The validated arguments are available as `structured`.
 
+For a typed result, import `typedText` from the Zod 4 entry point. The regular
+`text()` API continues to accept the existing JSON Schema subset.
+
+```ts
+import { createRequestBudget } from '@ci-kit/ai'
+import { typedText } from '@ci-kit/ai/zod'
+import { z } from 'zod/v4'
+
+const budget = createRequestBudget(2)
+const result = await typedText({
+  prompt: 'Extract the port from http://127.0.0.1:4517',
+  schema: z.strictObject({
+    port: z.number().int().positive()
+  }),
+  budget,
+  repair: true
+})
+console.log(result.structured.port)
+```
+
+- `text()` retains two transport retries by default. Set `retries: 0` for paid calls. `typedText()` defaults to zero retries. Its optional `repair` allows one correction after a rejected answer and cannot be combined with executable tools.
+- Share a budget across calls to cap actual requests including retries and corrections. Results and model errors expose `metrics` with request, step and tool counts, duration and usage completeness. `usage` only includes known input and output tokens.
+- Ordinary tools run sequentially. `maxToolCalls` limits executions, `maxSteps` limits model turns and `maxToolResultChars` clips a tool result in model context. A terminal call must stand alone and ends the loop immediately.
+- Native `schemaMode: 'native'` requires a model explicitly listed in the preset's `structuredOutputModels`. MiniMax-M4 uses tool arguments by default. Check source references separately before publishing.
+
 `image()` requires exactly one image in the response, surfaces item level errors by code
 only, and rejects payloads that are neither PNG nor JPEG.
 
 ### Errors
 
 Failures are `AiError` with a stable `kind` (`auth`, `quota`, `request`, `network`,
-`server`, `output`, `config`), plus `provider`, `model`, `status` and `retryable`.
+`server`, `output`, `config`, `budget`), plus `provider`, `model`, `status` and `retryable`.
 Branch on `kind`, never on the message. Messages never contain the key, the request
 body or the provider payload; `error.describe()` gives one log-safe line.
 
 ### Retries and paid calls
 
-The transport retries `408`, `429`, `5xx` and network errors twice by default. Pass
-`retries: 0` for paid or non-idempotent generation: the provider may already have
-completed the request, and a retry charges again. Timeouts are reported as
-non-retryable for the same reason.
+The SDK handles text retries, and the HTTP client handles image retries. Set
+`retries: 0` for paid or non-idempotent generation. A provider may have completed
+a request even when the response was lost. A timeout leaves the cost unknown.
 
 
 ## Design rules
 
 - Modules do not depend on each other except through `@ci-kit/http`.
 - Secrets come from the environment only, never from CLI flags.
-- Every network call has a timeout; only 408, 429, 5xx and network errors are retried.
+- Every network call has a timeout. Only one layer handles retries for each request.
 - Prompts are business assets: they live in each project, not in this package.
 
 ## Development

@@ -1,3 +1,5 @@
+import type { TextProvider } from './providers'
+
 /**
  * The subset of JSON Schema an output contract needs: a typed object with named,
  * required properties and optional enums.
@@ -65,6 +67,14 @@ export type ToolExecutor = (call: ToolCall) => Promise<unknown> | unknown
 
 export interface TextOptions {
   prompt: string
+  /** Instance-local preset. Does not change the shared provider registry. */
+  provider?: TextProvider
+  /** Shared across concurrent calls and all their actual HTTP attempts. */
+  budget?: RequestBudget
+  /** Maximum model steps, independent of the number of tools per step. */
+  maxSteps?: number
+  /** Native mode requires an explicitly verified model. Defaults to tool. */
+  schemaMode?: 'tool' | 'native'
   system?: string
   /** Upper bound for the generated text. Providers that support it pass it through. */
   maxTokens?: number
@@ -95,7 +105,7 @@ export interface TextOptions {
    */
   reasoningEffort?: ReasoningEffort
   /**
-   * Transport retries. Defaults to the http package value.
+   * Legacy text() defaults to two retries. Only the SDK retries requests.
    * Pass 0 for paid or non-idempotent calls: the provider may already have
    * completed the request, and retrying charges again.
    */
@@ -117,6 +127,22 @@ export interface TokenUsage {
   output: number
 }
 
+export interface RequestBudget {
+  readonly remaining: number
+  reserve: () => boolean
+}
+
+export interface TextMetrics {
+  requests: number
+  steps: number
+  toolCalls: number
+  durationMs: number
+  /** False when any request has missing or incomplete usage. */
+  usageComplete: boolean
+  cachedInput?: number
+  reasoningOutput?: number
+}
+
 export interface AiResult<T> {
   value: T
   structured?: Record<string, unknown>
@@ -124,6 +150,7 @@ export interface AiResult<T> {
   model: string
   /** Present when the provider reports token usage. */
   usage?: TokenUsage
+  metrics?: TextMetrics
   /** Raw provider finish reason, for example `stop` or `length`. */
   finishReason?: string
   /** Tool calls completed before the final answer, when tools were enabled. */

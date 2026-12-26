@@ -13,3 +13,12 @@ export const minimaxText: TextProvider = {
   apiKeyEnv: 'AI_API_KEY',
   supportsTools: true
 }
+
+export const minimaxChinaText: TextProvider = {
+  ...minimaxText,
+  id: 'minimax-cn',
+  label: 'MiniMax China',
+  baseUrl: 'https://api.minimax.cn/v1',
+  model: 'MiniMax-M4',
+  namedToolModels: ['MiniMax-M4']
+}
