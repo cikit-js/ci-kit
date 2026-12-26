@@ -1,7 +1,9 @@
 import type { RoundtableOptions } from './api-types'
+import type { LoadedRoundtable } from './config'
 import type { Statement } from './prompt'
 import type { RunState } from './record-types'
 import type { MeetingSummary } from './summary'
+import { outputFrom } from './engine/discussion-statements'
 import { spoken } from './summary'
 import { readVerdict } from './verdict'
 
@@ -11,12 +13,12 @@ export type EventDetails
     | { type: 'seat.finished', seatId: string, reason: string }
     | { type: 'statement.completed' | 'statement.failed', seatId: string, statementId: string, statementCount: number }
     | { type: 'tool.completed', seatId: string, name: string, callId: string }
-    | { type: 'output.submitted', seatId: string, statementId: string }
+    | { type: 'output.submitted', seatId: string, statementId: string, accepted: boolean }
     | { type: 'meeting.completed', status: string, reason: string, metrics: MeetingSummary['metrics'] }
 
 export type RoundtableEvent = EventDetails & { runId: string, attempt: number, sequence: number, at: string }
 
-export function eventBuffer(state: RunState, options: RoundtableOptions) {
+export function eventBuffer(state: RunState, options: RoundtableOptions, loaded: LoadedRoundtable) {
   const pending: RoundtableEvent[] = []
   function emit(details: EventDetails) {
     state.sequence = (state.sequence ?? 0) + 1
@@ -47,8 +49,14 @@ export function eventBuffer(state: RunState, options: RoundtableOptions) {
         statementCount: state.pool.filter(line => line.seat === s.seat && spoken(line)).length
       })
     }
-    if (s.submission || readVerdict(s.structured).output)
-      emit({ type: 'output.submitted', ...ids })
+    if (s.submission || readVerdict(s.structured).output || s.failureKind === 'invalid-proposal') {
+      const { outputFields, outputStrategy } = loaded.table
+      emit({
+        type: 'output.submitted',
+        ...ids,
+        accepted: Boolean(s.submission || outputFrom([s], outputFields, outputStrategy))
+      })
+    }
   }
   function drain() {
     const items = pending.splice(0)

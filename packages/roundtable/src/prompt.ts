@@ -7,6 +7,8 @@ export interface Statement {
   usageComplete?: boolean
   endReason?: string
   failureKind?: string
+  waitForPeer?: boolean
+  lastChanceUsed?: boolean
   seat: string
   name: string
   role: string

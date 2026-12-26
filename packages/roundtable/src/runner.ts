@@ -53,7 +53,7 @@ function makeContext(
   options: RoundtableOptions,
   now: () => number
 ): import('./runner-loop').RunnerContext {
-  const events = eventBuffer(state, options)
+  const events = eventBuffer(state, options, loaded)
   let tail = Promise.resolve()
   const current = state.attempts.find(item => item.attempt === state.attempt)
   return {

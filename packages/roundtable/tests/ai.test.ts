@@ -30,6 +30,7 @@ it('lets only one concurrent seat use the last request and never converts a budg
   expect(requests).toHaveLength(1)
   expect(requests[0]?.model).toBe('test-model')
   expect(total.remaining).toBe(4)
+  expect(result.record.verdict.passed).toBe(false)
   expect(result.summary).toMatchObject({
     status: 'aborted',
     reason: 'budget-exhausted',

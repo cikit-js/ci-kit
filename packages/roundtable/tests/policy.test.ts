@@ -1,4 +1,5 @@
 import type { RoundtableEvent, SeatCallContext } from '../src'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { extractConversation, extractFailures, extractOutput, loadRoundtable, resumeRoundtable, runRoundtable } from '../src'
@@ -85,6 +86,33 @@ it('releases the room after an opening timeout and ignores the late reply', asyn
   expect(result.summary.conversation.map(s => s.content)).toEqual(['live', 'live', 'live'])
 })
 
+it('respects per-seat limits and excludes empty content from the minimum', async () => {
+  const configDir = await config(conversation, {
+    'jaina.md': SEATS['jaina.md'].replace('seat:', 'seat:\n  minStatements: 1\n  maxStatements: 1'),
+    'grom.md': SEATS['grom.md']
+  })
+  const turns: number[] = []
+  const result = await runRoundtable({
+    configDir,
+    outDir: join(configDir, 'out'),
+    async callText(request, ctx) {
+      if (ctx.seatId === 'grom') {
+        turns.push(ctx.statementCount)
+        expect(Boolean(request.terminalTool)).toBe(ctx.statementCount >= 2)
+      }
+      return {
+        value: ctx.seatId === 'grom' && turns.length === 1
+          ? '  '
+          : 'ok',
+        provider: 'test',
+        model: 'fake'
+      }
+    }
+  })
+  expect(result.summary.seats.find(s => s.seatId === 'jaina')?.statements).toBe(1)
+  expect(turns.slice(0, 2)).toEqual([0, 0])
+})
+
 it('aborts when a required opening has no speech', async () => {
   const configDir = await config(conversation.replace('seat: jaina', 'seat: jaina\n    fallback: abort'))
   const mock = stubText({
@@ -97,6 +125,54 @@ it('aborts when a required opening has no speech', async () => {
   })
   expect(result.status).toBe('aborted')
   expect(mock.calls).toHaveLength(1)
+})
+
+it('saves the opening abort before notifying listeners and never reopens on resume', async () => {
+  const configDir = await config(conversation.replace('seat: jaina', 'seat: jaina\n    fallback: abort'))
+  const outDir = join(configDir, 'out')
+  const path = join(outDir, 'required', 'state.json')
+  let snapshot = ''
+  const mock = stubText({
+    reply: () => ''
+  })
+  await runRoundtable({
+    configDir,
+    outDir,
+    runId: 'required',
+    callText: mock.callText,
+    onProgress(line) {
+      if (line.includes('completed'))
+        snapshot = readFileSync(path, 'utf8')
+    }
+  })
+  expect(JSON.parse(snapshot).status).toBe('running')
+  writeFileSync(path, snapshot)
+  const recovered = await resumeRoundtable({
+    configDir,
+    runDir: join(outDir, 'required'),
+    callText: mock.callText
+  })
+  expect(recovered.status).toBe('aborted')
+  expect(recovered.summary.reason).toBe('seat-failed')
+  expect(mock.calls).toHaveLength(1)
+})
+
+it('lets an optional opening fail even when the seat would abort a normal turn', async () => {
+  const configDir = await config(conversation, {
+    'jaina.md': SEATS['jaina.md'].replace('seat:', 'seat:\n  fallback: abort'),
+    'grom.md': SEATS['grom.md']
+  })
+  const result = await runRoundtable({
+    configDir,
+    outDir: join(configDir, 'out'),
+    async callText(_, turn) {
+      if (turn.isOpening)
+        throw new Error('unavailable')
+      return { value: 'live', provider: 'test', model: 'stub' }
+    }
+  })
+  expect(result.status).toBe('passed')
+  expect(result.summary.conversation[0]?.seatId).toBe('grom')
 })
 
 it('keeps two incomplete proposals separate unless merging is requested', async () => {

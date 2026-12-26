@@ -40,7 +40,7 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
   const land = (statement: Statement): Promise<void> | void => {
     statement.id = `${options.attempt ?? 1}-${pool.length + 1}`
     pool.push(statement)
-    options.checkpoint?.(statement)
+    options.checkpoint?.(statement, abortedBy)
     const notify = () => options.events?.onStatement?.(statement)
     return options.persist
       ? Promise.resolve(options.persist()).then(notify)
@@ -98,23 +98,29 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
   }
   const active = seats.filter((seat) => {
     const previous = pool.findLast(line => line.seat === seat.id)
+    if (previous?.lastChanceUsed)
+      lastChanceUsed.add(seat.id)
+    if (previous?.waitForPeer && previous === pool.at(-1)) {
+      gate.set(seat.id, pool.length)
+      unfinished.add(seat.id)
+    }
     if (previous?.finished || previous?.status === 'failed') {
       gone.add(seat.id)
       return false
     }
     return true
   })
+  if (stopped)
+    active.length = 0
   for (const seat of active)
     start(seat)
   await Promise.all(active.map(async seat => runSeatLoop(seat, state).catch(async (error) => {
     if (isAbortError(error))
       throw error
     const message = describeError(error).text
+    if (seat.seat.fallback === 'abort')
+      state.stop(seat.id, message)
     await land(emptyStatement(seat, 'failed', { error: message }))
-    if (seat.seat.fallback === 'abort') {
-      abortedBy = { seat: seat.id, error: message }
-      stopped = true
-    }
   })))
   const reason = abortedBy
     ? abortedBy.error === 'budget-exhausted'

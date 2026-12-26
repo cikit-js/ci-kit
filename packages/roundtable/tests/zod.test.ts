@@ -69,6 +69,6 @@ it('rejects incomplete or invalid fields locally without generating an extra rep
   })
   expect(result.status).toBe('rejected')
   expect(result.output).toBeUndefined()
-  expect(result.summary.failures[0]?.reason).toBe('output')
+  expect(result.summary.failures[0]?.reason).toBe('invalid-proposal')
   expect(mock.calls).toHaveLength(1)
 })

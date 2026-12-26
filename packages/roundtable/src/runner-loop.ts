@@ -122,19 +122,18 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
         attempt: attemptNumber,
         callText: meetingClient(context),
         proposal: options.proposal,
+        transportRetries: options.ai?.retries,
         tools: options.tools,
         now: context.now,
         writeArtifact: context.writeArtifact,
-        checkpoint(statement) {
+        checkpoint(statement, abort) {
           attempt.statements.push(statement)
           context.events.statement(statement)
           settleTurn(context, statement)
-          if (statement.failureKind === 'budget') {
-            state.reason = 'budget-exhausted'
-            attempt.aborted = true
-          }
-          else if (statement.status === 'failed' && loaded.byId.get(statement.seat)?.seat.fallback === 'abort') {
-            state.reason = 'seat-failed'
+          if (abort) {
+            state.reason = abort.error === 'budget-exhausted'
+              ? 'budget-exhausted'
+              : 'seat-failed'
             attempt.aborted = true
           }
         },
@@ -175,6 +174,8 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
     attempt.finishedAt = context.stamp()
     attempt.verdict = judgeAttempt(loaded, attempt.statements)
     attempt.aborted = abortedBy !== undefined
+    if (attempt.aborted)
+      attempt.verdict.passed = false
     await context.persist()
 
     resumeFrom = undefined

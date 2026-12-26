@@ -27,19 +27,23 @@ export function turnFor(seat: Seat, state: SeatLoopState, opening: boolean, rema
     statementCount ? policy.subsequent : policy.first,
     turn.canFinish && policy.closing
   ].filter(Boolean)
+  const controller = opening
+    ? new AbortController()
+    : undefined
   const execute = (prompt: string) => callSeat(seat, [prompt, ...hints].join('\n\n'), {
     ...state.options,
+    signal: controller?.signal,
     turn,
     mode: table.mode,
     reasoningEffort: state.effort,
     tableBody: table.body,
     outputFields: table.outputFields
   })
-  return { turn, policy, execute }
+  return { turn, policy, execute, controller }
 }
 
 /** An opening timeout releases the other seats without inserting a late line. */
-export async function waitForOpening(promise: Promise<CallOutcome>, ms: number) {
+export async function waitForOpening(promise: Promise<CallOutcome>, ms: number, controller: AbortController) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const timeout = new Promise<CallOutcome>((resolve) => {
@@ -53,7 +57,10 @@ export async function waitForOpening(promise: Promise<CallOutcome>, ms: number) 
         durationMs: ms
       })
     })
-    return await Promise.race([promise, timeout])
+    const result = await Promise.race([promise, timeout])
+    if (result.kind === 'opening-timeout')
+      controller.abort()
+    return result
   }
   finally {
     clearTimeout(timer)

@@ -37,7 +37,9 @@ export interface EngineOptions extends CallContext {
   /** When the discussion started, for a resumed run. Defaults to now. */
   startedAt?: number
   /** Mirror a landed statement into the durable snapshot before notifying observers. */
-  checkpoint?: (statement: Statement) => void
+  checkpoint?: (statement: Statement, abort?: DiscussionResult['abortedBy']) => void
+  /** Explicit client retry settings replace the legacy outer retry. */
+  transportRetries?: number
   persist?: () => void | Promise<void>
   /** Attempt number, so artifacts from a retry never overwrite the previous one. */
   attempt?: number

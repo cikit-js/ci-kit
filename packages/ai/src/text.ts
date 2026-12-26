@@ -135,6 +135,7 @@ async function generate(options: TextOptions, provider: TextProvider, env: NodeJ
         }
       : undefined,
     maxRetries,
+    abortSignal: options.signal,
     tools,
     toolChoice: named
       ? { type: 'tool', toolName: REPLY_TOOL }

@@ -21,8 +21,9 @@ export function outputFrom(
     }
     const parsed = readVerdict(statement.structured)
     if (strategy === 'single') {
+      const raw = (statement.structured as { output?: unknown } | undefined)?.output
       const output = parsed.output
-      if (output && Object.keys(output).length === wanted.size && Object.keys(output).every(field => wanted.has(field)))
+      if (raw && typeof raw === 'object' && Object.keys(raw).length === wanted.size && output && Object.keys(output).length === wanted.size && Object.keys(output).every(field => wanted.has(field)))
         return output
       continue
     }

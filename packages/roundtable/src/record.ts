@@ -103,6 +103,8 @@ export function isoLocal(date: Date = new Date()): string {
     pad(date.getMinutes()),
     ':',
     pad(date.getSeconds()),
+    '.',
+    String(date.getMilliseconds()).padStart(3, '0'),
     sign,
     pad(Math.floor(absolute / 60)),
     ':',

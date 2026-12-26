@@ -149,7 +149,8 @@ function summarize(result: RoundtableResult): string {
   const elapsed = finishedAt
     ? new Date(finishedAt).getTime() - new Date(startedAt).getTime()
     : 0
-  return `roundtable: ${result.status} · ${result.used} calls · ${formatElapsed(elapsed)} · ${result.runDir}`
+  const { requests, statements } = result.summary.metrics
+  return `roundtable: ${result.status} · ${statements} statements · ${requests ?? 'unknown'} requests · ${formatElapsed(elapsed)} · ${result.runDir}`
 }
 
 cli

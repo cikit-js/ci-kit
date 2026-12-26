@@ -66,6 +66,7 @@ export interface CallContext {
   env?: NodeJS.ProcessEnv
   callText?: SeatCaller
   proposal?: import('../api-types').ProposalContract
+  signal?: AbortSignal
   turn?: SeatCallContext
   mode?: MeetingMode
   now?: () => number
@@ -167,6 +168,7 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
       : ''
     const result = await call({
       prompt: `${prompt}${toolBoundary}`,
+      ...(context.signal && { signal: context.signal }),
       system: renderSeatSystemPrompt(seat, context.tableBody),
       terminalTool: !turn.canFinish
         ? undefined
@@ -217,7 +219,7 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
         ok: false,
         fatal: false,
         retryable: false,
-        kind: 'output',
+        kind: 'invalid-proposal',
         content: '',
         error: 'Invalid proposal',
         durationMs: elapsed(),

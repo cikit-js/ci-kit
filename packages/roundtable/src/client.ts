@@ -23,6 +23,7 @@ export function meetingClient({ options, state, persist }: RunnerContext): SeatC
     state.pending ??= []
     state.pending.push(pending)
     await persist()
+    request.signal?.throwIfAborted()
     const model = ai?.model ?? provider?.model
     return call({
       ...request,
@@ -54,6 +55,15 @@ export function settleTurn(context: RunnerContext, statement: Statement) {
   if (requests.length && statement.requests === undefined) {
     statement.requests = requests.length
     statement.usageComplete = false
+  }
+  if (requests.length && !statement.usage) {
+    for (const event of requests) {
+      if (event.type === 'completed' && (event.input !== undefined || event.output !== undefined)) {
+        statement.usage ??= { input: 0, output: 0 }
+        statement.usage.input += event.input ?? 0
+        statement.usage.output += event.output ?? 0
+      }
+    }
   }
   state.usage.input += statement.usage?.input ?? 0
   state.usage.output += statement.usage?.output ?? 0

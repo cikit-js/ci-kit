@@ -71,6 +71,8 @@ export type TextRequestEvent
     | { id: string, type: 'failed', status?: number }
 
 export interface TextOptions {
+  /** Cancels the whole call, including an in-progress tool loop. */
+  signal?: AbortSignal
   /** Awaited before fetch and after each actual request. No prompts or provider payloads. */
   onRequest?: (event: TextRequestEvent) => void | Promise<void>
   prompt: string
