@@ -2,7 +2,7 @@
 
 [返回整体规划](README.md) · [流水线执行与恢复](01-pipeline.md) · [Vercel AI SDK 实测](02-ai-sdk-experiment.md) · [Codex CLI 实测](02-agent-experiment.md)
 
-**文本调用已接入 Vercel AI SDK。** `@ci-kit/ai` 保留 `text()`、CLI、JSON Schema 和圆桌调用方式，新增 `@ci-kit/ai/zod` 类型入口。生图仍由原有适配器处理。圆桌已接入流水线，独立的 `@ci-kit/agent` 仍处于设计阶段。详见[迁移后实测](02-ai-sdk-experiment.md#接入-ci-kit-后的复测)。
+**文本调用已接入 Vercel AI SDK。** `@ci-kit/ai` 保留 `text()`、CLI、JSON Schema 和圆桌调用方式，新增 `@ci-kit/ai/zod` 类型入口。生图仍由原有适配器处理。圆桌已接入流水线，独立的 [`@ci-kit/agent`](../../../packages/agent/README.md) 已实现 Codex CLI 适配器。详见[迁移后实测](02-ai-sdk-experiment.md#接入-ci-kit-后的复测)。
 
 ## 任务放在哪一层
 
@@ -109,7 +109,7 @@ AI_AGENT_ENGINE=codex
 
 当前 [Codex 自定义服务商](https://developers.openai.com/codex/config-reference/) 使用 Responses 协议。现有文本适配器使用 Chat Completions。支持其中一个协议不能证明另一个也可用。MiniMax 提供[国内站的 Codex 接入说明](https://platform.minimax.cn/docs/m-plan/codex)和 [Responses 接口定义](https://platform.minimax.cn/docs/api-reference/responses-create)。模型回答、工具执行、严格 Schema 输出分别验收。
 
-## Agent 适配器草图
+## Agent 适配器
 
 ```ts
 import { createAgent } from '@ci-kit/agent'
@@ -131,6 +131,18 @@ const result = await researcher.run({
 3. [Codex 非交互模式](https://developers.openai.com/codex/noninteractive/) 用 `exec --json` 接收事件，单独获取最终消息。消费进程退出码和任务完成事件，区分工具失败、任务失败、取消、超时和结果未知。默认不保存原始工具输出或模型内部推理。
 4. 向项目交付最终结果、实际引擎与模型信息、用量、耗时和脱敏事件摘要。严格输出仅在服务商和引擎都已验证时开启。无法满足约束时明确失败，不用提示词模拟类型约束。
 5. Pipeline 只复用已校验的产物。引擎会话恢复由适配器显式提供。临时会话不能承诺续聊，执行中断不得默认从头发起另一轮付费研究。
+
+### 本次适配器验证
+
+Node.js 22、Codex CLI 0.180.0-alpha.5.1 与 MiniMax-M4。以下三次为独立任务。第一项直接传入摘录，后两项要求核实公开 README 中本地启动命令所在的行号。
+
+| 输入方式 | 耗时 | 请求 | 输入 / 输出 Token | 结果 |
+| --- | ---: | ---: | ---: | --- |
+| 前 1,200 字符 | 3.876 秒 | 1 | 6,976 / 90 | 正常返回用途说明 |
+| 默认只读终端 | 9.112 秒 | 3 | 20,710 / 495 | 终端受限，CLI 退出码为零，未取得依据 |
+| 只读 MCP 服务 | 5.871 秒 | 2 | 15,299 / 133 | 一次工具调用，`README_CN.md` 第 65 行与 `npx flash-debug --no-tunnel` 均核对通过 |
+
+最后一次只允许本地 MCP 服务交付该文件前 90 行。`accept` 检查工具是否成功和答案中的命令，之后独立核对引用行号。生产任务需要按资料版本验证引用。仅有退出码和完成事件无法证明研究有效。任务拒收时仍上报已知消耗。
 
 ## 两个项目如何接入
 

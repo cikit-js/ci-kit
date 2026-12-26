@@ -59,8 +59,8 @@
 | 3 | 角色语义 | 库不内置任何角色。主持人、审核者都是项目定义 |
 | 4 | 发言可见性 | 没有可见性参数。所有席位共享同一份发言池，含自己说过的话 |
 | 5 | 裁决 | 程序按 `canVeto` / `weight` / `threshold` 计算，模型只提供判断材料 |
-| 6 | 成本控制 | 不设调用次数预算。三项封顶：`durationMs`（时长）、`maxPoolTokens`（输入）、`seat.maxTokens`（单次输出） |
-| 7 | 主题从哪来 | 运行时参数 `topic` 必填。`table.md` 不写主题——配的时候还不知道今天聊什么 |
+| 6 | 成本控制 | 支持共享请求预算，同时受三项配置限制，分别为`durationMs`（时长）、`maxPoolTokens`（输入）、`seat.maxTokens`（单次输出） |
+| 7 | 主题从哪来 | 运行时参数 `topic` 可选。未指定时由圆桌根据材料确定讨论内容 |
 | 8 | 发版 | 跟随 monorepo 统一发版 |
 | 9 | 席位 md 分组 | `id` / `role` / `enabled` 顶层，`identity` / `persona` / `seat` 分组 |
 

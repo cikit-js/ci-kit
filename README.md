@@ -22,12 +22,13 @@ npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "这篇能不能�
 | --- | --- |
 | `@ci-kit/core` | Meta package for the existing clients and the `ci-kit` CLI |
 | [`@ci-kit/pipeline`](packages/pipeline/README.md) | Standalone TypeScript API for ordered stages, resumable steps and verified writes |
+| [`@ci-kit/agent`](packages/agent/README.md) | Optional Codex CLI research adapter with isolated credentials, request caps and output validation |
 | `@ci-kit/ai` | Text and image generation, multi-provider presets, `ci-kit-ai` CLI |
 | `@ci-kit/changelog` | Git history to grouped release notes, `ci-kit-changelog` CLI |
 | `@ci-kit/github` | GitHub releases and release assets |
 | `@ci-kit/gitlab` | Releases, generic packages, pipeline schedules, pagination |
 | `@ci-kit/env` | Read `.env`, export without breaking JSON values, redact |
-| `@ci-kit/release` | Semver bump, beta/production tag naming, build numbers |
+| [`@ci-kit/release`](ai-docs/design-docs/2026-12-26-lessons-from-practice/04-verified-releases.md) | Version helpers and verified Release updates for GitHub and GitLab |
 | `@ci-kit/http` | fetch with timeout, retry and typed errors |
 | [`@ci-kit/roundtable`](packages/roundtable/README.md) | Resumable conversations, proposals and reviews with shared AI budgets and typed results |
 
@@ -124,14 +125,13 @@ body or the provider payload; `error.describe()` gives one log-safe line.
 
 ### Retries and paid calls
 
-The SDK handles text retries, and the HTTP client handles image retries. Set
-`retries: 0` for paid or non-idempotent generation. A provider may have completed
-a request even when the response was lost. A timeout leaves the cost unknown.
+The HTTP client retries GET, HEAD and OPTIONS up to twice by default. Writes and image generation default to a single attempt. Pass `retries: 0` to disable retries explicitly. A lost write response can raise `WriteUnknownError`. Check the destination before retrying. Legacy `text()` retains SDK retries, so set `retries: 0` for paid calls.
 
+Use [verified releases](ai-docs/design-docs/2026-12-26-lessons-from-practice/04-verified-releases.md) to check tag ownership, replace one marked section and read back changes.
 
 ## Design rules
 
-- Modules do not depend on each other except through `@ci-kit/http`.
+- Pipeline and Agent have no runtime dependencies. The platform clients share HTTP and Release helpers.
 - Secrets come from the environment only, never from CLI flags.
 - Every network call has a timeout. Only one layer handles retries for each request.
 - Prompts are business assets: they live in each project, not in this package.
