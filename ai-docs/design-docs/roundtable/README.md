@@ -1,5 +1,7 @@
 # 圆桌（roundtable）
 
+本目录记录基础设计。后续改造保留并发自由讨论，增加[可选的开场与收尾规则](../2026-12-26-lessons-from-practice/03-roundtable.md)，由 AI 包提供[共享预算和请求计量](../2026-12-26-lessons-from-practice/03-roundtable-runtime.md)。新增接口待实现。
+
 给一组 AI 一张桌子，让它们像人一样**你一句我一句地聊**，聊完给出结论。
 
 ## 一句话定位
