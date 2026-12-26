@@ -1,3 +1,4 @@
+import type { SnapshotIndex } from './plan'
 import type { Batch, Check, Coverage, Report, ReviewIssue, Rule } from './types'
 import { fingerprint, inputs, key } from './plan'
 import { digest, immutable, nonempty, requireValid, unique } from './snapshot'
@@ -7,12 +8,13 @@ export function validateBatch(batch: Batch, checks: readonly Check[]) {
   unique(checks.map(key), new Set(batch.tasks.map(key)))
   const sources = new Set(batch.snapshot.sources.map(source => source.id))
   const blocks = new Set(batch.snapshot.blocks.map(block => block.id))
+  const open = Map.groupBy(batch.open, key)
   for (const check of checks) {
     requireValid(check.result != null && Object.hasOwn(check, 'evidence'), 'Missing result or evidence')
     unique(check.dependencies?.blocks ?? [], blocks)
     unique(check.dependencies?.sources ?? [], sources)
     const updates = check.updates ?? []
-    unique(updates.map(update => update.id), new Set(batch.open.filter(issue => key(issue) === key(check)).map(issue => issue.id)))
+    unique(updates.map(update => update.id), new Set(open.get(key(check))?.map(issue => issue.id)))
     for (const update of updates)
       requireValid(nonempty(update.reason) && ['resolved', 'dismissed', 'open'].includes(update.status), 'Invalid issue update')
     const keys = []
@@ -27,7 +29,7 @@ export function validateBatch(batch: Batch, checks: readonly Check[]) {
 }
 
 /** Finalize the graph only after merging all parallel batches. */
-export function bindCoverage(snapshot: Batch['snapshot'], rules: readonly Rule[], checked: Coverage[], reused: Coverage[]) {
+export function bindCoverage(index: SnapshotIndex, rules: ReadonlyMap<string, Rule>, checked: Coverage[], reused: Coverage[]) {
   const graph = new Map([
     ...checked,
     ...reused
@@ -36,21 +38,21 @@ export function bindCoverage(snapshot: Batch['snapshot'], rules: readonly Rule[]
     entry
   ]))
   for (const entry of checked) {
-    const rule = rules.find(rule => rule.id === entry.rule)!
-    entry.inputs = inputs(snapshot, entry.target, rule, graph)
-    entry.fingerprint = fingerprint(snapshot, rule, entry.inputs)
+    const rule = rules.get(entry.rule)!
+    entry.inputs = inputs(index, entry.target, rule, graph)
+    entry.fingerprint = fingerprint(index, rule, entry.inputs)
   }
 }
 
 /** Commit issue transitions only after every batch has returned complete coverage. */
 export function reconcile(previous: Report | undefined, checked: Coverage[]) {
   const issues: ReviewIssue[] = structuredClone(previous?.issues ?? [])
-  const byId = new Map(issues.map(issue => [issue.id, issue]))
+  const byId = new Map(issues.map((issue, index) => [issue.id, index]))
+  const updated = new Set<string>()
   for (const entry of checked) {
     const { round, reviewer, fingerprint, check, rule, target } = entry
-    const updated = new Set<string>()
     for (const update of check.updates ?? []) {
-      const issue = byId.get(update.id)
+      const issue = issues[byId.get(update.id)!]
       requireValid(issue && issue.status === 'open' && key(issue) === key(check), 'Unknown open issue')
       issue.status = update.status
       if (update.status === 'open')
@@ -67,7 +69,8 @@ export function reconcile(previous: Report | undefined, checked: Coverage[]) {
     for (const [index, finding] of (check.issues ?? []).entries()) {
       const id = digest([target, rule, finding.key ?? [round, index]])
       requireValid(!updated.has(id), 'Conflicting issue updates')
-      const old = byId.get(id)
+      const position = byId.get(id) ?? issues.length
+      const old = issues[position]
       requireValid(!old || old.status === 'open' || entry.reason !== 'open', 'Cannot reopen unchanged issue')
       const issue: ReviewIssue = {
         ...finding,
@@ -88,14 +91,14 @@ export function reconcile(previous: Report | undefined, checked: Coverage[]) {
           }
         ]
       }
-      if (old)
-        issues[issues.indexOf(old)] = issue
-      else
-        issues.push(issue)
-      byId.set(id, issue)
+      issues[position] = issue
+      byId.set(id, position)
       updated.add(id)
     }
-    entry.issueIds = issues.filter(issue => key(issue) === key(check) && (issue.status === 'open' || updated.has(issue.id))).map(issue => issue.id)
   }
+  // Group in report order, independent of the order reviewers completed their checks.
+  const visible = Map.groupBy(issues.filter(issue => issue.status === 'open' || updated.has(issue.id)), key)
+  for (const entry of checked)
+    entry.issueIds = visible.get(key(entry))?.map(issue => issue.id) ?? []
   return issues
 }

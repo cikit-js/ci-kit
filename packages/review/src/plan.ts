@@ -1,4 +1,4 @@
-import type { Snapshot } from './snapshot'
+import type { Block, Snapshot, Source } from './snapshot'
 import type { Coverage, Item, Policy, References, Report, ReviewPlan, Rule, Task } from './types'
 import { compareSnapshots, createSnapshot, digest, DOCUMENT, immutable, nonempty, requireValid, unique } from './snapshot'
 
@@ -6,8 +6,23 @@ export function key(item: Item) {
   return JSON.stringify([item.target, item.rule])
 }
 
-export function inputs(snapshot: Snapshot, target: string, rule: Rule, graph: Map<string, Coverage>) {
-  const nodes = new Map(snapshot.blocks.map(block => [block.id, block]))
+export interface SnapshotIndex {
+  snapshot: Snapshot
+  blocks: ReadonlyMap<string, Block>
+  sources: ReadonlyMap<string, Source>
+}
+
+/** Bound to one immutable snapshot. Never share indexes between review rounds. */
+export function indexSnapshot(snapshot: Snapshot): SnapshotIndex {
+  return {
+    snapshot,
+    blocks: new Map(snapshot.blocks.map(block => [block.id, block])),
+    sources: new Map(snapshot.sources.map(source => [source.id, source]))
+  }
+}
+
+export function inputs(index: SnapshotIndex, target: string, rule: Rule, graph: Map<string, Coverage>) {
+  const nodes = index.blocks
   const blocks = new Set(rule.scope === 'document'
     ? nodes.keys()
     : [target])
@@ -30,16 +45,14 @@ export function inputs(snapshot: Snapshot, target: string, rule: Rule, graph: Ma
     }
   }
   if (rule.allSources || rule.scope === 'document')
-    snapshot.sources.forEach(source => sources.add(source.id))
+    index.sources.forEach(source => sources.add(source.id))
   return {
     blocks: [...blocks].sort(),
     sources: [...sources].sort()
   }
 }
 
-export function fingerprint(snapshot: Snapshot, rule: Rule, refs: References) {
-  const blocks = new Map(snapshot.blocks.map(block => [block.id, block]))
-  const sources = new Map(snapshot.sources.map(source => [source.id, source]))
+export function fingerprint({ snapshot, blocks, sources }: SnapshotIndex, rule: Rule, refs: References) {
   return digest([
     refs.blocks?.map(id => blocks.get(id) ?? null) ?? [],
     refs.sources?.map(id => sources.get(id) ?? null) ?? [],
@@ -62,8 +75,13 @@ interface PlanOptions {
   recheck?: Policy['recheck']
 }
 
-export function planReview({ snapshot, rules, previous, reviewers, recheck }: PlanOptions): ReviewPlan {
-  snapshot = createSnapshot(snapshot)
+export function planReview({ snapshot, ...options }: PlanOptions): ReviewPlan {
+  return planIndexed(indexSnapshot(createSnapshot(snapshot)), options)
+}
+
+export function planIndexed(index: SnapshotIndex, { rules, previous, reviewers, recheck }: Omit<PlanOptions, 'snapshot'>): ReviewPlan {
+  const { snapshot } = index
+  const missing = new Set(previous?.unchecked.map(key))
   unique(rules.map(rule => rule.id))
   const prior = new Map<string, Coverage>()
   for (const item of [
@@ -81,7 +99,9 @@ export function planReview({ snapshot, rules, previous, reviewers, recheck }: Pl
     affected: []
   }
 
+  const changed = new Set(plan.diff.changed)
   for (const rule of rules) {
+    const versions = new Map<string | null, string>()
     requireValid(nonempty(rule.version) && ['document', 'block', 'related'].includes(rule.scope), 'Invalid rule')
     const targets = rule.scope === 'document'
       ? [DOCUMENT]
@@ -90,18 +110,19 @@ export function planReview({ snapshot, rules, previous, reviewers, recheck }: Pl
       const id = key({ target, rule: rule.id })
       const old = prior.get(id)
       const reviewerVersion = reviewers?.get(rule.id) ?? old?.reviewerVersion ?? null
-      const version = digest([rule, reviewerVersion])
-      const refs = inputs(snapshot, target, rule, prior)
+      const version = versions.get(reviewerVersion) ?? digest([rule, reviewerVersion])
+      versions.set(reviewerVersion, version)
+      const refs = inputs(index, target, rule, prior)
       let reason: Task['reason']
       if (!old) {
-        reason = previous?.unchecked.some(task => key(task) === id)
+        reason = missing.has(id)
           ? 'missing'
           : 'new'
       }
       else if (old.version !== version) {
         reason = 'version'
       }
-      else if (fingerprint(snapshot, rule, refs) !== old.fingerprint) {
+      else if (fingerprint(index, rule, refs) !== old.fingerprint) {
         reason = 'input'
       }
       else if (open.has(id)) {
@@ -120,7 +141,7 @@ export function planReview({ snapshot, rules, previous, reviewers, recheck }: Pl
         reason
       }
       plan.requested.push(task)
-      if (old && reason === 'input' && !plan.diff.changed.includes(target))
+      if (old && reason === 'input' && !changed.has(target))
         plan.affected.push(task)
     }
   }

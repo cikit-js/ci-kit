@@ -1,7 +1,7 @@
-import type { Batch, Coverage, Policy, Receipt, Report, Reviewer, ReviewPlan, RunOptions, Session, Task } from './types'
+import type { Batch, Coverage, Policy, Receipt, Report, Reviewer, ReviewIssue, ReviewPlan, RunOptions, Session, Task } from './types'
 import { bindCoverage, reconcile, validateBatch } from './checks'
 import { BudgetExceeded, emptyUsage, local, meter, ReviewFailure } from './execution'
-import { key, planReview } from './plan'
+import { indexSnapshot, key, planIndexed } from './plan'
 import { createSnapshot, digest, immutable, nonempty, requireValid, unique } from './snapshot'
 
 interface ReviewOptions {
@@ -10,17 +10,30 @@ interface ReviewOptions {
   concurrency?: number
 }
 
-function groups(plan: ReviewPlan, reviewers: readonly Reviewer[]) {
-  const batches: { reviewer: Reviewer, tasks: Task[] }[] = []
+function groups(plan: ReviewPlan, reviewers: readonly Reviewer[], previous?: Report) {
+  const byRule = Map.groupBy(plan.requested, task => task.rule)
+  const batches: { reviewer: Reviewer, tasks: Task[], open: ReviewIssue[] }[] = []
   for (const reviewer of reviewers) {
-    const tasks = plan.requested.filter(task => reviewer.rules.some(rule => rule.id === task.rule))
+    const tasks = reviewer.rules.flatMap(rule => byRule.get(rule.id) ?? [])
     const size = reviewer.batchSize ?? (tasks.length || 1)
     requireValid(Number.isSafeInteger(size) && size > 0, 'Invalid batch size')
     for (let index = 0; index < tasks.length; index += size) {
       batches.push({
         reviewer,
+        open: [],
         tasks: tasks.slice(index, index + size)
       })
+    }
+  }
+  if (previous) {
+    const openByTask = new Map<string, ReviewIssue[]>()
+    for (const batch of batches) {
+      for (const task of batch.tasks)
+        openByTask.set(key(task), batch.open)
+    }
+    for (const issue of previous.issues) {
+      if (issue.status === 'open')
+        openByTask.get(key(issue))?.push(issue)
     }
   }
   return batches
@@ -41,6 +54,7 @@ export function defineReview(options: ReviewOptions) {
   unique(reviewers.map(reviewer => reviewer.id))
   const rules = reviewers.flatMap(reviewer => reviewer.rules)
   unique(rules.map(rule => rule.id))
+  const byRule = new Map(rules.map(rule => [rule.id, rule]))
   const versions = new Map<string, string>()
   for (const reviewer of reviewers) {
     requireValid(nonempty(reviewer.version), 'Missing reviewer version')
@@ -59,14 +73,14 @@ export function defineReview(options: ReviewOptions) {
     const previous = input.previous && immutable(input.previous)
     const round = input.round ?? (previous?.round ?? 0) + 1
     requireValid(Number.isSafeInteger(round) && round > (previous?.round ?? 0), 'Invalid round')
-    const plan = planReview({
-      snapshot,
+    const index = indexSnapshot(snapshot)
+    const plan = planIndexed(index, {
       previous,
       rules,
       reviewers: versions,
       recheck: policy?.recheck
     })
-    const batches = groups(plan, reviewers)
+    const batches = groups(plan, reviewers, previous)
     const identity = [
       snapshot.hash,
       snapshot.sourcesHash,
@@ -85,8 +99,11 @@ export function defineReview(options: ReviewOptions) {
       let stopped = false
       async function worker() {
         while (!stopped && cursor < batches.length) {
-          const { reviewer, tasks } = batches[cursor++]
-          const ids = new Set(tasks.map(key))
+          const { reviewer, tasks, open } = batches[cursor++]
+          const taskByKey = new Map(tasks.map(task => [
+            key(task),
+            task
+          ]))
           const targets = new Set(tasks.map(task => task.target))
           const batch: Batch = immutable({
             snapshot,
@@ -94,7 +111,7 @@ export function defineReview(options: ReviewOptions) {
             round,
             tasks,
             readOnly: snapshot.blocks.map(block => block.id).filter(id => !targets.has(id)),
-            open: previous?.issues.filter(issue => issue.status === 'open' && ids.has(key(issue))) ?? []
+            open
           })
           const spent = emptyUsage()
           try {
@@ -107,8 +124,9 @@ export function defineReview(options: ReviewOptions) {
             })
             meter(usage)(outcome.usage)
             for (const check of validateBatch(batch, outcome.value)) {
-              results.set(key(check), {
-                ...tasks.find(task => key(task) === key(check))!,
+              const id = key(check)
+              results.set(id, {
+                ...taskByKey.get(id)!,
                 reviewer: reviewer.id,
                 round,
                 fingerprint: '',
@@ -129,7 +147,7 @@ export function defineReview(options: ReviewOptions) {
         length: Math.min(concurrency, batches.length)
       }, worker))
       const checked = plan.requested.flatMap(task => results.get(key(task)) ?? [])
-      bindCoverage(snapshot, rules, checked, plan.reused)
+      bindCoverage(index, byRule, checked, plan.reused)
       const unchecked = plan.requested.filter(task => !results.has(key(task)))
       const base = {
         ...plan,
