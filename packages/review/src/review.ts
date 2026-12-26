@@ -1,6 +1,6 @@
 import type { Batch, Coverage, Policy, Receipt, Report, Reviewer, ReviewPlan, RunOptions, Session, Task } from './types'
 import { coverage, reconcile, validateBatch } from './checks'
-import { emptyUsage, local, meter, ReviewFailure } from './execution'
+import { BudgetExceeded, emptyUsage, local, meter, ReviewFailure } from './execution'
 import { key, planReview } from './plan'
 import { createSnapshot, digest, immutable, nonempty, requireValid, unique } from './snapshot'
 
@@ -135,6 +135,7 @@ export function defineReview(options: ReviewOptions) {
       if (stopped || unchecked.length || incomplete) {
         throw new ReviewFailure(immutable({
           ...base,
+          ...failure instanceof BudgetExceeded && { budgetExhausted: true },
           status: incomplete ? 'incomplete' : 'failed'
         }), failure)
       }

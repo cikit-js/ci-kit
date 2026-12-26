@@ -131,6 +131,7 @@ export interface Receipt {
 
 export interface Report extends ReviewData {
   status: Decision['status'] | 'incomplete' | 'failed'
+  budgetExhausted?: boolean
   policyHash: string
   details?: unknown
   receipt?: Receipt
@@ -141,6 +142,8 @@ export interface Session {
 }
 
 export interface Execution {
+  /** Cache a pure project decision separately from paid operations. */
+  memo?: <T>(name: string, input: unknown, work: () => Promise<T>) => Promise<T>
   run: <T>(name: string, input: unknown, work: (session: Session) => Promise<T>) => Promise<T>
 }
 

@@ -32,6 +32,8 @@ export const local: Execution = {
   })
 }
 
+export class BudgetExceeded extends Error {}
+
 export class ReviewFailure extends Error {
   constructor(readonly report: import('./types').Report, cause?: unknown) {
     super(`Review ${report.status}`, { cause })
