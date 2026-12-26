@@ -1,5 +1,6 @@
 import type { FinalStatus, RecordVerdict, RoundtableRecord, RunState } from './record-types'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { RECORD_SCHEMA } from './record-types'
 
@@ -8,7 +9,14 @@ export * from './record-types'
 
 export async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+  const temp = `${path}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flush: true })
+    await rename(temp, path)
+  }
+  finally {
+    await unlink(temp).catch(() => {})
+  }
 }
 
 export async function writeText(path: string, value: string): Promise<void> {

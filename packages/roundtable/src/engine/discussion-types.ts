@@ -36,6 +36,8 @@ export interface EngineOptions extends CallContext {
   /** When the discussion started, for a resumed run. Defaults to now. */
   startedAt?: number
   /** Persist progress; called after every landed statement. */
+  /** Mirror a landed statement into the durable snapshot before notifying observers. */
+  checkpoint?: (statement: Statement) => void
   persist?: () => void | Promise<void>
   /** Attempt number, so artifacts from a retry never overwrite the previous one. */
   attempt?: number

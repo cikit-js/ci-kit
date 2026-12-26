@@ -4,6 +4,7 @@ import type { RunState } from './record'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { defaultOutDir, loadRoundtable, RoundtableConfigError } from './config'
+import { outputFrom } from './engine'
 import { isoLocal, makeRunId, RECORD_SCHEMA, writeJson, writeText } from './record'
 import { judgeAttempt, runLoop, writeOutputs } from './runner-loop'
 
@@ -49,17 +50,23 @@ function makeContext(
   options: RoundtableOptions,
   now: () => number
 ): import('./runner-loop').RunnerContext {
+  let tail = Promise.resolve()
+  const current = state.attempts.find(item => item.attempt === state.attempt)
   return {
     loaded,
     state,
     runDir,
     options,
-    persist: () => writeJson(join(runDir, 'state.json'), state),
+    persist() {
+      const snapshot = structuredClone(state)
+      tail = tail.then(() => writeJson(join(runDir, 'state.json'), snapshot))
+      return tail
+    },
     writeArtifact: async (relativePath, content) => {
       await writeText(join(runDir, relativePath), content)
       return new TextEncoder().encode(content).byteLength
     },
-    startedAt: Date.parse(state.startedAt) || now(),
+    startedAt: Date.parse(current?.startedAt ?? state.startedAt),
     now,
     stamp: () => isoLocal(new Date(now()))
   }
@@ -87,9 +94,18 @@ export async function runRoundtable(options: RoundtableOptions): Promise<Roundta
   const loaded = await loadRoundtable({ configDir: options.configDir })
   assertTools(loaded, options)
   const outDir = resolve(options.outDir ?? defaultOutDir())
-  const runId = makeRunId()
+  await mkdir(outDir, { recursive: true })
+  let runId = makeRunId()
+  try {
+    await mkdir(join(outDir, runId))
+  }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+      throw error
+    runId += `-${crypto.randomUUID()}`
+    await mkdir(join(outDir, runId))
+  }
   const runDir = join(outDir, runId)
-  await mkdir(runDir, { recursive: true })
   const state = initialState(runId, loaded, options, now)
   return runLoop(makeContext(loaded, state, runDir, options, now))
 }
@@ -102,7 +118,7 @@ export interface ResumeOptions extends Omit<RoundtableOptions, 'outDir' | 'topic
 async function readState(runDir: string): Promise<RunState | null> {
   try {
     const parsed = JSON.parse(await readFile(join(runDir, 'state.json'), 'utf8')) as RunState
-    return parsed && typeof parsed === 'object' && parsed.schema === RECORD_SCHEMA
+    return parsed && typeof parsed === 'object' && [2, RECORD_SCHEMA].includes(parsed.schema)
       ? parsed
       : null
   }
@@ -136,6 +152,7 @@ export async function resumeRoundtable(options: ResumeOptions): Promise<Roundtab
     const attempt = state.attempts.find(item => item.attempt === state.attempt)
     if (attempt) {
       attempt.statements = state.pool
+      state.output = outputFrom(state.pool, loaded.table.outputFields)
       attempt.finishedAt = context.stamp()
       const verdict = judgeAttempt(loaded, attempt.statements)
       attempt.verdict = verdict

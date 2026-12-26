@@ -46,7 +46,7 @@ describe('runRoundtable', () => {
     expect(result.recordPath).toBe(join(result.runDir, 'record.json'))
 
     const { record, state, minutes } = await readRun(result.runDir)
-    expect(record.schema).toBe(2)
+    expect(record.schema).toBe(3)
     expect(record.title).toBe('文章审核圆桌')
     expect(record.topic).toBe('这篇能不能发')
     expect(record.brief).toBe('机审刚过')
@@ -66,7 +66,7 @@ describe('runRoundtable', () => {
       verdict: 'pass'
     })
     expect(record.usage).toEqual({ input: 0, output: 0 })
-    expect(state.schema).toBe(2)
+    expect(state.schema).toBe(3)
     expect(state.status).toBe('passed')
     expect(state.fingerprint).toMatch(/^sha256:/)
     expect(minutes).toContain('# 文章审核圆桌')

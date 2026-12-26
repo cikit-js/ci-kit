@@ -37,9 +37,13 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     return live.length > 0 && live.every(seat => waiting.has(seat.id))
   }
   const freshStatements = (): Statement[] => pool.slice(options.priorPool?.length ?? 0)
-  const land = (statement: Statement): void => {
+  const land = (statement: Statement): Promise<void> | void => {
     pool.push(statement)
-    options.events?.onStatement?.(statement)
+    options.checkpoint?.(statement)
+    const notify = () => options.events?.onStatement?.(statement)
+    return options.persist
+      ? options.persist().then(notify)
+      : notify()
   }
   const mentions = (text: string, seat: Seat): boolean => text.includes(seat.identity.name) || text.includes(seat.id)
   const wakeMentioned = (statement: Statement): void => {
@@ -77,11 +81,19 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
       stopped = true
     }
   }
-  await Promise.all(seats.map(async seat => runSeatLoop(seat, state).catch((error) => {
+  const active = seats.filter((seat) => {
+    const previous = pool.findLast(line => line.seat === seat.id)
+    if (previous?.finished || previous?.status === 'failed') {
+      gone.add(seat.id)
+      return false
+    }
+    return true
+  })
+  await Promise.all(active.map(async seat => runSeatLoop(seat, state).catch(async (error) => {
     if (isAbortError(error))
       throw error
     const message = describeError(error).text
-    land(emptyStatement(seat, 'failed', { error: message }))
+    await land(emptyStatement(seat, 'failed', { error: message }))
     if (seat.seat.fallback === 'abort') {
       abortedBy = { seat: seat.id, error: message }
       stopped = true

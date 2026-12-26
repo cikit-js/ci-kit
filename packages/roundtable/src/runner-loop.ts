@@ -101,7 +101,7 @@ export async function writeOutputs(context: RunnerContext): Promise<RoundtableRe
   const { loaded, state, runDir } = context
   const record = buildRecord(state, loaded.table.title)
   const recordPath = join(runDir, 'record.json')
-  await writeJson(join(runDir, 'state.json'), state)
+  await context.persist()
   await writeJson(recordPath, record)
   await writeText(join(runDir, 'record.md'), renderRecordMarkdown(record, loaded.byId))
   return {
@@ -130,7 +130,9 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
   for (;;) {
     const attemptNumber = state.attempt
     const attemptStarted = resumeFrom?.startedAt ?? context.now()
-    const startedAtIso = context.stamp()
+    const startedAtIso = resumeFrom
+      ? new Date(attemptStarted).toISOString()
+      : context.stamp()
 
     state.status = 'running'
     state.startedAt = state.startedAt || startedAtIso
@@ -177,6 +179,11 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
         tools: options.tools,
         now: context.now,
         writeArtifact: context.writeArtifact,
+        checkpoint(statement) {
+          attempt.statements.push(statement)
+          state.usage.input += statement.usage?.input ?? 0
+          state.usage.output += statement.usage?.output ?? 0
+        },
         persist: context.persist,
         events: {
           onStatement: (statement) => {
@@ -191,18 +198,7 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
           }
         }
       })
-      // `discuss` already returns only what this run produced; the resumed pool
-      // it was given is not part of `result.statements`. Slicing again here
-      // would drop the first new line of every resumed discussion.
-      attempt.statements.push(...result.statements)
-      state.pool = attempt.statements
-      // Kept on the state, not only in the statements: the record is written from
-      // here, and the output is what a caller running this meeting wants.
-      if (result.output) {
-        state.output = result.output
-      }
-      state.usage.input += result.usage.input
-      state.usage.output += result.usage.output
+      state.output = outputFrom(attempt.statements, table.outputFields)
       abortedBy = result.abortedBy?.seat
       if (result.abortedBy) {
         state.error = `席位 ${result.abortedBy.seat} 失败并要求中止：${result.abortedBy.error}`

@@ -25,7 +25,7 @@ export interface SeatLoopState {
   lastChanceUsed: Set<string>
   unfinished: Set<string>
   stalled: () => boolean
-  land: (statement: Statement) => void
+  land: (statement: Statement) => Promise<void> | void
   wakeMentioned: (statement: Statement) => void
   isStopped: () => boolean
   stop: (seat: string, error: string) => void
@@ -131,9 +131,8 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<voi
       statement.artifacts = [ref]
     }
 
-    state.land(statement)
+    await state.land(statement)
     state.wakeMentioned(statement)
-    await state.options.persist?.()
     if (!outcome.ok) {
       if (seat.seat.fallback === 'abort')
         state.stop(seat.id, outcome.error ?? 'seat failed')

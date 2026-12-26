@@ -2,7 +2,7 @@ import type { RoundtableStatus, Usage } from './engine'
 import type { Statement } from './prompt'
 
 /** Bumped whenever `record.json` changes shape. Downstream code branches on it. */
-export const RECORD_SCHEMA = 2
+export const RECORD_SCHEMA = 3
 
 /** Terminal statuses; only these are written as a finished record. */
 export type FinalStatus = Exclude<RoundtableStatus, 'running'>
