@@ -30,6 +30,7 @@ npx @ci-kit/roundtable run --config .ci-kit/roundtable --topic "这篇能不能�
 | `@ci-kit/env` | Read `.env`, export without breaking JSON values, redact |
 | [`@ci-kit/release`](ai-docs/design-docs/2026-12-26-lessons-from-practice/04-verified-releases.md) | Version helpers and verified Release updates for GitHub and GitLab |
 | `@ci-kit/http` | fetch with timeout, retry and typed errors |
+| [`@ci-kit/review`](packages/review/README.md) | Incremental checks, bounded revision loops and optional AI and Pipeline adapters |
 | [`@ci-kit/roundtable`](packages/roundtable/README.md) | Resumable conversations, proposals and reviews with shared AI budgets and typed results |
 
 ## AI providers

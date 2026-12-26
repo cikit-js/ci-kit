@@ -2,7 +2,7 @@
 
 [整体规划](README.md) · [快照、范围与覆盖](05-review.md) · [单轮调用与恢复](05-review-runtime.md)
 
-**设计已确认，尚未实现。** 以下接口为设计草案。
+**首版已实现。** 参见[使用说明](../../../packages/review/README.md)和[接入验证记录](05-review-runtime.md#接入验证记录)。
 
 ## 哪些逻辑放在 ci-kit
 
@@ -75,6 +75,7 @@ const revise = aiReviser({
 })
 
 const result = await reviewLoop({
+  version: revisionVersion,
   snapshot,
   review,
   plan: chooseAction,
@@ -92,7 +93,7 @@ const result = await reviewLoop({
 ```ts
 const schema = z.strictObject({
   changes: z.strictObject({
-    a: schemaForTarget(allowedTarget)
+    k0: schemaForTarget(allowedTarget, context)
   })
 })
 ```
@@ -109,7 +110,7 @@ const schema = z.strictObject({
 | `requests`、输入与输出 Token | 记录每次真实模型调用，包括重试和格式修复，未知用量单独标明 |
 
 - 自动执行必须有有限的 `maxReviews`、`maxRevisions`、`maxResearch`。每个动作前核对次数，修改或补查前至少要留一次复核机会。达到相应上限时返回 `review-limit`、`revision-limit` 或 `research-limit`。
-- 模型调用共享项目配置的请求与用量预算。耗尽时返回 `budget-exhausted`。不能确认费用或结果时暂停恢复，不盲目重试。重复读取已提交结果不再计数。
+- `limits.maxTokens` 按已知的输入与输出总数在动作之间检查，单个动作可能超过余额。模型调用共享项目配置的请求与用量预算。耗尽时返回 `budget-exhausted`。不能确认费用或结果时暂停恢复，不盲目重试。重复读取已提交结果不再计数。
 - 候选没有实际改动或补查没有更新依据时返回 `no-progress`。比较当前快照、来源、未解决问题 ID 集合及相关配置指纹。连续状态相同视为无进展，回到更早状态返回 `cycle-detected`。轮次、时间和请求 ID 不参与比较。
 - 返回停止原因、最后一次有效报告、对应快照、动作历史、各项计数和待核对记录。当前版本尚未复核时明确标记，禁止沿用旧版本凭据。只有项目对当前版本明确判为 `passed` 且完整性检查成功，才能记录匹配凭据。
 
@@ -120,13 +121,15 @@ const schema = z.strictObject({
 ```text
 stage
   review-1     项目返回需要补查
+  plan-1       缓存项目选择的动作和权限
   research-1   项目更新来源
-  review-2     项目指定局部修改
+  review-2     项目要求修改
+  plan-2       指定局部修改范围
   patch-1      保存已验证的新版本
   review-3     项目确认结果
 ```
 
-每个付费动作使用独立的同级 `ctx.step`。循环自己分配稳定步骤名，不把整个循环包进另一个步骤。单轮内部的并发与失败处理沿用[批次恢复协议](05-review-runtime.md#pipeline-怎样恢复并发审核)。
+`plan-N` 是无副作用步骤。每个付费动作使用独立的同级 `ctx.step`。循环自己分配稳定步骤名，不把整个循环包进另一个步骤。单轮内部的并发与失败处理沿用[批次恢复协议](05-review-runtime.md#pipeline-怎样恢复并发审核)。
 
 1. 动作前保存计划、输入指纹、授权与剩余额度。动作后原子保存结果、实际差异、历史及计数。重启时复用已确认的动作，不重复选择计划或申请费用。
 2. 已完成且输入匹配时返回 `completed`。确定可以继续时返回 `resume`。请求结果未知时返回 `unknown` 并停止。技术失败和缺失覆盖不能作为普通完成值缓存。`ctx.usage` 只上报本次新增消耗。

@@ -1,9 +1,11 @@
 import { createRequestBudget } from '@ci-kit/ai'
+import { definePipeline, defineStage, memoryStore } from '@ci-kit/pipeline'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod/v4'
 import { calls, env, mock, reply } from '../../ai/tests/sdk-fixtures'
 import { defineReview, reviewLoop } from '../src'
 import { aiReviewer, aiReviser } from '../src/ai'
+import { pipelineExecution } from '../src/pipeline'
 import { pass, rule, sample } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -153,4 +155,73 @@ it('shares a single request across competing batches and reports exhaustion', as
   expect(requests).toHaveLength(1)
   expect(result.reason).toBe('budget-exhausted')
   expect(result.usage.requests).toBe(1)
+})
+
+it('recovers a real SDK batch without replaying the authorized patch or double charging', async () => {
+  const store = memoryStore()
+  const requests = mock(submit(ok), submit({
+    changes: { k0: 'updated' }
+  }), reply('missing tool'), submit(ok))
+  const review = defineReview({
+    reviewers: [reviewer],
+    policy: {
+      version: '1',
+      decide: ({ round }) => ({
+        status: round === 1
+          ? 'revise'
+          : 'passed'
+      })
+    }
+  })
+  const confirmRetry = vi.fn(() => false)
+  const stage = defineStage({
+    name: 'check',
+    effect: 'paid',
+    stepsOnly: true,
+    cache: false,
+    run: ctx => reviewLoop({
+      version: '1',
+      snapshot: sample(),
+      execution: pipelineExecution(ctx, { store, confirmRetry }),
+      review,
+      limits: { maxReviews: 2, maxRevisions: 1, maxResearch: 0 },
+      plan: () => ({
+        action: 'patch',
+        targets: ['figure'],
+        issues: [],
+        reason: 'test'
+      }),
+      revise,
+      apply: ({ snapshot, candidate }) => ({
+        ...snapshot,
+        blocks: snapshot.blocks.map(block => block.id === 'figure'
+          ? { ...block, value: candidate.figure }
+          : block)
+      })
+    })
+  })
+  const pipeline = definePipeline({
+    name: 'contract',
+    stages: [stage]
+  })
+  const run = () => pipeline.run({ runId: 'case', store })
+  await expect(run()).rejects.toMatchObject({ code: 'paid-unknown', path: 'check/review-2' })
+  await expect(run()).rejects.toMatchObject({ code: 'paid-unknown' })
+  expect(requests).toHaveLength(3)
+  expect(confirmRetry).toHaveBeenCalledWith(expect.objectContaining({
+    requestIds: [
+      expect.any(String)
+    ],
+    usage: expect.objectContaining({ requests: 1 })
+  }))
+  confirmRetry.mockReturnValue(true)
+  const recovered = await run()
+  expect(recovered.report.usage.requests).toBe(1)
+  expect(recovered.get(stage)).toMatchObject({
+    verified: true,
+    counts: { reviews: 2, revisions: 1 },
+    usage: { requests: 4, input: 84, output: 16 }
+  })
+  expect((await run()).report.usage.requests ?? 0).toBe(0)
+  expect(requests).toHaveLength(4)
 })

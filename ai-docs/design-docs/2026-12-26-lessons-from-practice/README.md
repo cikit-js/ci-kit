@@ -49,7 +49,7 @@ ci-kit 提供可以独立使用、自由组合的 CI 工具。在 AI 工作流�
 | P0 | [roundtable](../../../packages/roundtable/src/index.ts) | 并发讨论、发言池、裁决、记录、续跑 | 稳定席位标识、运行事件、对话提取、可选的开场和收尾约束 |
 | P0 | [github](../../../packages/github/src/index.ts) / [gitlab](../../../packages/gitlab/src/index.ts) | 已接入 [Release 核对](04-verified-releases.md) | 归属检查、按需创建或更新、回读核对、局部替换 |
 | P0 | [http](../../../packages/http/src/index.ts) | 超时、重试、类型化错误 | 读取默认可重试，写入默认只发送一次 |
-| P1 | [`@ci-kit/review`](05-review.md) | 首版设计已确认，待实现 | 差异与覆盖记录、问题追踪、可选循环和 AI、Pipeline 适配器 |
+| P1 | [`@ci-kit/review`](05-review.md) | [已实现并验证](05-review-runtime.md#接入验证记录) | 差异与覆盖记录、问题追踪、可选循环和 AI、Pipeline 适配器 |
 | P1 | `@ci-kit/wechat`（候选） | 两个项目均有接口客户端和草稿核对逻辑 | 微信协议、传输注入、错误分类、草稿回读 |
 | P2 | 上下文与图形工具 | 项目各自实现材料裁剪和程序化制图 | 先收集共性，暂不新建包 |
 

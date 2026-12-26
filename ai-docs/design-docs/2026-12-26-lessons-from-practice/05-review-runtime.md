@@ -2,7 +2,7 @@
 
 [审核范围与裁决](05-review.md) · [AI 调用](02-ai-and-agent.md) · [流水线恢复](01-pipeline.md) · [圆桌运行](03-roundtable-runtime.md)
 
-**设计阶段。** 首版以一次审核为执行单位。以下 Review 接口为草案，Pipeline 和 AI 部分参照现有代码。多轮调用见[复核循环与修订适配器](05-review-loop.md)。示例里的规则、提示词、输入构造、结果类型和裁决函数都来自调用项目。
+**首版已实现。** 参见[使用说明](../../../packages/review/README.md)。多轮调用见[复核循环与修订适配器](05-review-loop.md)。示例里的规则、提示词、输入构造、结果类型和裁决函数都来自调用项目。
 
 ## 审核器组合
 
@@ -18,8 +18,7 @@ const factsReviewer = aiReviewer({
   input: buildFactsInput,
   schema: schemaForFactCheck,
   ai: {
-    provider: 'minimax-cn',
-    model: 'MiniMax-M4',
+    env: modelEnvironment,
     retries: 0,
     budget: budget.child(10)
   }
@@ -50,21 +49,19 @@ const review = defineReview({
 
 ```ts
 const items = {
-  a: { target: 'impl', rule: 'facts' },
-  b: { target: 'figure', rule: 'consistency' }
+  k0: { target: 'impl', rule: 'facts' },
+  k1: { target: 'figure', rule: 'consistency' }
 }
 
 const schema = z.strictObject({
   checks: z.strictObject({
-    a: factCheckSchema,
-    b: diagramCheckSchema
-  }),
-  issues: z.array(issueSchema.extend({
-    item: z.enum(['a', 'b'])
-  })),
-  resolved: z.array(resolutionForBatch)
+    k0: factCheckSchema,
+    k1: diagramCheckSchema
+  })
 })
 ```
+
+每个键对应一个项目定义的对象，含 `result` 和 `evidence`，可附 `issues`、`updates` 与 `dependencies`。目标和规则由适配器按映射还原。项目通过 `input(batch, items)` 选择发送给模型的资料。
 
 - 键由实际批次生成。每项必须提交明确结论和引用，即使没有发现问题。没有待审项时跳过调用。
 - 依赖仅允许引用有效块或来源。允许关闭的 ID 来自本批待核对的旧问题。缺项、越界、重复或矛盾的返回不得计入成功覆盖。
@@ -87,7 +84,7 @@ compose                          项目阶段，声明 stepsOnly
   review-2                       Pipeline 付费步骤，按实际差异复核
 ```
 
-### 单轮调用草案
+### 单轮调用
 
 ```ts
 import { pipelineExecution } from '@ci-kit/review/pipeline'
@@ -166,3 +163,15 @@ draft-flow 的 `blocks.ts`、`scope.ts`、`review.ts` 和 `revise.ts` 已分别�
 ## 从单轮接入循环
 
 已有自定义流程可沿用单轮接口。需要由 CI 连续执行多个动作时，见[`reviewLoop()` 与 `aiReviser()`](05-review-loop.md)。两种方式共用覆盖记录、项目策略、付费恢复和用量统计。
+
+## 接入验证记录
+
+在 Node.js 22.24.0 下使用两个业务项目的临时副本加载本地构建产物。没有修改正式依赖、写入微信或发布 npm 包。业务回归使用项目测试数据和可控的模型返回。另用独立合成输入验证真实模型。
+
+| 环境 | 执行方式 | 结果 |
+| --- | --- | --- |
+| 个人号 `28b6ed6` | 使用项目的 `parts`、`reviewScope`、`patchBody` 与测试稿，在 Pipeline 调用 `reviewLoop` | 首轮 9 块，改标题后复核 1 块、复用 8 块。继续修改第一段后只检查该段与关联图。重跑同一流水线没有增加调用 |
+| 企业号 `788cabc` | 使用 `smokeArticle`、`articleDraft` 及原 `reviewArticle`，由业务代码执行硬规则与评分 | 29 分通过，30 分退回。事实未核实或标题重复时即使 0 分也退回。99 分退回后修订，第二轮 12 分通过。五组重跑均复用结果 |
+| MiniMax-M4 | 用合成的手机日志工具标题和正文，经 `aiReviewer`、`aiReviser` 和 `pipelineExecution` 实际调用 | 两次独立运行都只修改和复核标题。每次 3 个请求，分别耗时 8.661 秒和 7.993 秒，输入均为 1666 Token，输出分别为 361 和 383 Token。同一运行重放均为 0 个新请求 |
+
+[包内测试](../../../packages/review/tests)保留可离线运行的机制验证。业务项目中的分块、提示词、分数和审批逻辑不随包发布。真实模型数据仅记录本次样例，不能据此估算整篇文章的成本。

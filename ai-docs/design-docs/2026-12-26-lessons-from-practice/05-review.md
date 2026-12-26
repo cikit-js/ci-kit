@@ -2,7 +2,7 @@
 
 [整体规划](README.md) · [审核器、AI 与 Pipeline](05-review-runtime.md) · [流水线接入示例](01-pipeline-examples.md)
 
-**首版设计已确认，尚未实现。** 以下函数名和 TypeScript 片段用于说明拟议接口。项目可以独立计算范围、单次调用 `review.run()`，也可以选用[复核循环和修订适配器](05-review-loop.md)。
+**首版已实现。** [使用说明与接口示例](../../../packages/review/README.md)。项目可以独立计算范围、单次调用 `review.run()`，也可以选用[复核循环和修订适配器](05-review-loop.md)。
 
 **ci-kit 只为 CI 提供调用与校验机制。** 检查什么、如何判断、怎样修改、能否交付都由项目定义。下文的文章和发版说明是调用方示例。
 
@@ -107,6 +107,7 @@ const plan = planReview({ snapshot, previous, rules })
 
 ```ts
 interface ReviewIssue {
+  key?: string
   id: string
   rule: string
   target: string
@@ -116,6 +117,7 @@ interface ReviewIssue {
   firstSeen: number
   lastSeen: number
   status: 'open' | 'resolved' | 'dismissed'
+  history: { round: number, reviewer: string, reason: string, fingerprint: string, status: string }[]
 }
 ```
 
