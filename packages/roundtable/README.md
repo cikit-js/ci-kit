@@ -125,6 +125,10 @@ const meeting = defineStage({
 })
 ```
 
+直接使用 `discuss({ signal })` 时，取消信号也会传给开场与后续发言。自定义 `callText` 应响应请求里的 `signal`。取消会停止后续调用，已经发出的请求仍可能计费。
+
+`discuss()` 和 `runRoundtable()` 默认关闭 SDK 重试。设置 `fallback: retry` 的席位在普通发言遇到可重试且非网络的错误时最多再试一次。显式指定 `transportRetries` 或 `ai.retries` 时由 SDK 独自处理，设为 `0` 可禁用两层重试。单独调用 `callSeat()` 默认只发起一轮调用。
+
 `inspectRoundtable` 只读检查，发现中断的请求时返回 `blocked` 和 `pending`。用 `turnId`、`seatId` 和 `requestIds` 核对已发出的请求。只有接受可能再次计费时才将对应的 `turnId` 作为 `retryTurns` 传给 `resumeRoundtable`。不要自动批准整份列表。若已完成的业务操作无法安全重放，先由项目处理。内存请求预算不会自动跨进程恢复。
 
 完整会议记录和状态文件包含讨论材料及工具结果，应存放在受限目录。公开展示建议只取 `summary.conversation` 和脱敏的 `summary.failures`。历史记录可用 `extractConversation`、`extractFailures`、`extractOutput` 读取。

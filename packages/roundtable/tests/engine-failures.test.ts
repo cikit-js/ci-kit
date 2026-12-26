@@ -64,7 +64,7 @@ seat:
       now: clock.now,
       sleep: async () => {}
     })
-    expect(calls[0]!.retries).toBeUndefined()
+    expect(calls.map(call => call.retries)).toEqual([0, 0])
     expect(calls.every(call => call.system?.includes('甲。'))).toBe(true)
     expect(attempts).toBe(2)
   })

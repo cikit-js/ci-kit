@@ -2,22 +2,18 @@ import type { Seat } from '../seat'
 import type { CallOutcome, SeatCallContext } from './call'
 import type { SeatLoopState } from './discussion-seat'
 import { speakingFor } from '../policy'
-import { spoken } from '../summary'
 import { callSeat } from './call'
 
 export function turnFor(seat: Seat, state: SeatLoopState, opening: boolean, remainingMs: number) {
   const { table } = state.loaded
   const policy = speakingFor(seat, table.discussion)
-  const prior = state.pool.filter(s => s.seat === seat.id)
-  const statementCount = prior.filter(spoken).length
+  const { statementCount, requestCount } = state.counts.get(seat.id) ?? { statementCount: 0, requestCount: 0 }
   const turn: SeatCallContext = {
     seatId: seat.id,
     seatName: seat.identity.name,
     role: seat.role,
     attempt: state.options.attempt ?? 1,
-    requestCount: prior.every(s => s.requests !== undefined)
-      ? prior.reduce((n, s) => n + s.requests!, 0)
-      : undefined,
+    requestCount,
     statementCount,
     canFinish: statementCount >= policy.minStatements,
     isOpening: opening,
@@ -32,7 +28,9 @@ export function turnFor(seat: Seat, state: SeatLoopState, opening: boolean, rema
     : undefined
   const execute = (prompt: string) => callSeat(seat, [prompt, ...hints].join('\n\n'), {
     ...state.options,
-    signal: controller?.signal,
+    signal: controller && state.options.signal
+      ? AbortSignal.any([controller.signal, state.options.signal])
+      : controller?.signal ?? state.options.signal,
     turn,
     mode: table.mode,
     reasoningEffort: state.effort,

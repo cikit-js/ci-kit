@@ -14,6 +14,7 @@ export interface SeatLoopState {
   loaded: LoadedRoundtable
   options: EngineOptions
   pool: Statement[]
+  counts: ReadonlyMap<string, { statementCount: number, requestCount?: number }>
   usage: Usage
   now: () => number
   sleep: (ms: number) => Promise<void>
@@ -36,6 +37,7 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
   let idleSince: number | undefined
   let lastChance = false
   while (!state.isStopped()) {
+    state.options.signal?.throwIfAborted()
     const remaining = state.deadline - state.now()
     if (remaining <= 0) {
       state.gone.add(seat.id)
@@ -48,6 +50,7 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
       const waitingSince = idleSince ?? Date.now()
       idleSince = waitingSince
       await state.sleep(state.options.pollMs ?? POOL_POLL_MS)
+      state.options.signal?.throwIfAborted()
       if (state.pool.length <= floor) {
         const idleExit = Date.now() - waitingSince >= MAX_IDLE_MS
         if (state.stalled() || idleExit) {
@@ -102,11 +105,14 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
     let outcome = opening
       ? await waitForOpening(initial, Math.min(remaining, state.loaded.table.discussion!.opening!.timeoutMs), controller!)
       : await initial
+    state.options.signal?.throwIfAborted()
     if (!opening && state.options.transportRetries === undefined && !outcome.ok && seat.seat.fallback === 'retry' && outcome.retryable && outcome.kind !== 'network' && state.now() < state.deadline) {
       await state.sleep(RETRY_BACKOFF_MS)
+      state.options.signal?.throwIfAborted()
       if (state.now() < state.deadline && !state.isStopped()) {
         const prior = outcome
         outcome = await execute(prompt)
+        state.options.signal?.throwIfAborted()
         outcome.requests = prior.requests === undefined || outcome.requests === undefined
           ? undefined
           : prior.requests + outcome.requests

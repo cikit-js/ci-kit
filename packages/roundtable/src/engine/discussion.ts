@@ -1,6 +1,8 @@
 import type { Statement } from '../prompt'
 import type { Seat } from '../seat'
 import type { DiscussionResult, EngineOptions, Usage } from './discussion-types'
+import { setTimeout as wait } from 'node:timers/promises'
+import { spoken } from '../summary'
 import { describeError, isAbortError } from './call'
 import { runSeatLoop } from './discussion-seat'
 import { emptyStatement, outputFrom } from './discussion-statements'
@@ -8,14 +10,11 @@ import { emptyStatement, outputFrom } from './discussion-statements'
 export { emptyStatement, outputFrom } from './discussion-statements'
 export * from './discussion-types'
 
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 export async function discuss(options: EngineOptions): Promise<DiscussionResult> {
-  const { loaded } = options
+  const { loaded, signal } = options
+  signal?.throwIfAborted()
   const now = options.now ?? (() => Date.now())
-  const sleep = options.sleep ?? defaultSleep
+  const sleep = options.sleep ?? ((ms: number) => wait(ms, undefined, { signal }))
   const seats = loaded.seats.filter(seat => seat.enabled)
   const startedAt = options.startedAt ?? now()
   const deadline = startedAt + loaded.table.durationMs
@@ -23,6 +22,18 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
   const pool: Statement[] = [
     ...(options.priorPool ?? [])
   ]
+  // Replay once on resume. A missing request count in an old record stays unknown.
+  const counts = new Map<string, { statementCount: number, requestCount?: number }>()
+  function count(line: Statement) {
+    const total = counts.get(line.seat) ?? { statementCount: 0, requestCount: 0 }
+    if (spoken(line))
+      total.statementCount++
+    total.requestCount = total.requestCount === undefined || line.requests === undefined
+      ? undefined
+      : total.requestCount + line.requests
+    counts.set(line.seat, total)
+  }
+  pool.forEach(count)
   const usage: Usage = { input: 0, output: 0 }
   let abortedBy: DiscussionResult['abortedBy']
   let stopped = false
@@ -41,6 +52,7 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     statement.id = `${options.attempt ?? 1}-${pool.length + 1}`
     pool.push(statement)
     options.checkpoint?.(statement, abortedBy)
+    count(statement)
     const notify = () => options.events?.onStatement?.(statement)
     return options.persist
       ? Promise.resolve(options.persist()).then(notify)
@@ -62,6 +74,7 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     loaded,
     options,
     pool,
+    counts,
     usage,
     now,
     sleep,
@@ -115,6 +128,7 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
   for (const seat of active)
     start(seat)
   await Promise.all(active.map(async seat => runSeatLoop(seat, state).catch(async (error) => {
+    signal?.throwIfAborted()
     if (isAbortError(error))
       throw error
     const message = describeError(error).text
