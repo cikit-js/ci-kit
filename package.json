@@ -16,7 +16,7 @@
     "url": "https://github.com/cikit-js/ci-kit/issues"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "stub": "pnpm -r run stub",

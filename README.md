@@ -3,7 +3,7 @@
 Reusable building blocks for CI pipelines: AI calls, GitLab releases and packages,
 changelog generation, release tagging and a small fetch wrapper.
 
-Use the meta package (`@ci-kit/core`), or install only the part you need.
+Requires Node.js 22 or later. Use the meta package (`@ci-kit/core`), or install only the part you need.
 
 ```bash
 npx @ci-kit/core changelog --from v1.0.4 --to v1.0.5 --out notes.md
