@@ -12,6 +12,8 @@ export function defineStage<T>(stage: Stage<T>): Stage<T> {
 
 export function checkUnit(unit: Unit, path: string, stepsOnly = false) {
   const effect = unit.effect ?? 'none'
+  if (unit.recover && (effect !== 'paid' || stepsOnly))
+    throw new PipelineError('invalid-recovery', path)
   if (!['none', 'read', 'paid', 'write'].includes(effect))
     throw new PipelineError('invalid-effect', path)
   if (unit.retries !== undefined && (effect !== 'read' || !Number.isSafeInteger(unit.retries) || unit.retries < 0))
@@ -28,6 +30,8 @@ export function checkUnit(unit: Unit, path: string, stepsOnly = false) {
 
 export function checkStep(parent: Stage, entry: PlanEntry, unit: Unit, path: string) {
   checkUnit(unit, path)
+  if (unit.recover && unit.input === undefined)
+    throw new PipelineError('missing-recovery-input', path)
   const effect = unit.effect ?? 'none'
   if (effect === 'write' && unit.input === undefined)
     throw new PipelineError('missing-write-input', path)

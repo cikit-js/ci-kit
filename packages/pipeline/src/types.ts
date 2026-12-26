@@ -24,7 +24,14 @@ export interface Operation<T> {
   reconcile?(candidate: T | undefined): MaybePromise<Verification<T>>
 }
 
+export type PaidRecovery<T>
+  = | { status: 'completed', value: T }
+    | { status: 'resume', resume: (ctx: ExecutionContext) => MaybePromise<T> }
+    | { status: 'unknown' }
+
 export interface Unit<T = unknown> {
+  /** Read-only lookup. Only resume may make new paid requests, after a fresh intent. */
+  recover?: (scope: Pick<ExecutionContext, 'path' | 'runId' | 'profile'>) => MaybePromise<PaidRecovery<NoInfer<T>>>
   effect?: Effect
   version?: string
   input?: unknown

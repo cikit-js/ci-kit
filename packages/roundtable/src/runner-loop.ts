@@ -98,7 +98,9 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
     context.events.emit({
       type: resumeFrom ? 'meeting.resumed' : 'meeting.started',
       fingerprint: state.fingerprint,
-      remainingMs: Math.max(0, table.durationMs - (attemptStarted - Date.parse(startedAtIso)))
+      remainingMs: resumeFrom
+        ? Math.max(0, attemptStarted + table.durationMs - context.now())
+        : table.durationMs
     })
     await context.persist()
 
@@ -126,6 +128,14 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
           attempt.statements.push(statement)
           context.events.statement(statement)
           settleTurn(context, statement)
+          if (statement.failureKind === 'budget') {
+            state.reason = 'budget-exhausted'
+            attempt.aborted = true
+          }
+          else if (statement.status === 'failed' && loaded.byId.get(statement.seat)?.seat.fallback === 'abort') {
+            state.reason = 'seat-failed'
+            attempt.aborted = true
+          }
         },
         persist: context.persist,
         events: {

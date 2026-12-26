@@ -122,7 +122,9 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
       : 'seat-failed'
     : now() >= deadline
       ? 'deadline'
-      : 'idle'
+      : seats.every(seat => pool.findLast(s => s.seat === seat.id)?.finished)
+        ? 'finished'
+        : 'idle'
   for (const seatId of started) {
     const line = pool.findLast(s => s.seat === seatId)
     options.events?.onSeat?.({

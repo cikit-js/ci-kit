@@ -20,6 +20,10 @@ export interface RoundtableOptions {
   ai?: RoundtableAi
   onUsage?: (usage: UsageDelta) => void
   onEvent?: (event: import('./events').RoundtableEvent) => void
+  /** Stable single-component directory name for an explicitly resumable meeting. */
+  runId?: string
+  /** Caller-owned version of tools, templates or externally injected models. */
+  inputVersion?: string
   configDir: string
   topic?: string
   brief?: string

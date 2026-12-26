@@ -65,6 +65,7 @@ export interface PendingTurn {
 }
 
 export interface RunState {
+  inputFingerprint?: string
   pending?: PendingTurn[]
   recovered?: { requests: number, unknown: boolean }
   sequence?: number

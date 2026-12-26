@@ -1,13 +1,14 @@
 import type { RoundtableOptions, RoundtableResult } from './api-types'
 import type { LoadedRoundtable } from './config'
 import type { RunState } from './record'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { defaultOutDir, loadRoundtable, RoundtableConfigError } from './config'
 import { outputFrom } from './engine'
 import { eventBuffer } from './events'
 import { judgeAttempt } from './judgment'
 import { isoLocal, makeRunId, RECORD_SCHEMA, writeJson, writeText } from './record'
+import { authorizeTurns, inputFingerprint, loadSnapshot } from './recovery'
 import { runLoop, writeOutputs } from './runner-loop'
 
 function readTopic(topic: string | undefined): string | undefined {
@@ -100,48 +101,36 @@ export async function runRoundtable(options: RoundtableOptions): Promise<Roundta
   assertTools(loaded, options)
   const outDir = resolve(options.outDir ?? defaultOutDir())
   await mkdir(outDir, { recursive: true })
-  let runId = makeRunId()
+  let runId = options.runId ?? makeRunId()
+  if (!/^[\w-][\w.-]*$/.test(runId))
+    throw new RoundtableConfigError('Invalid runId')
   try {
     await mkdir(join(outDir, runId))
   }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+    if (options.runId || (error as NodeJS.ErrnoException).code !== 'EEXIST')
       throw error
     runId += `-${crypto.randomUUID()}`
     await mkdir(join(outDir, runId))
   }
   const runDir = join(outDir, runId)
   const state = initialState(runId, loaded, options, now)
+  state.inputFingerprint = inputFingerprint(options, state)
   return runLoop(makeContext(loaded, state, runDir, options, now))
 }
 
 export interface ResumeOptions extends Omit<RoundtableOptions, 'outDir' | 'topic'> {
   runDir: string
+  retryTurns?: readonly string[]
   topic?: string
-}
-
-async function readState(runDir: string): Promise<RunState | null> {
-  try {
-    const parsed = JSON.parse(await readFile(join(runDir, 'state.json'), 'utf8')) as RunState
-    return parsed && typeof parsed === 'object' && [2, RECORD_SCHEMA].includes(parsed.schema)
-      ? parsed
-      : null
-  }
-  catch {
-    return null
-  }
 }
 
 export async function resumeRoundtable(options: ResumeOptions): Promise<RoundtableResult> {
   const runDir = resolve(options.runDir)
-  const now = options.now ?? (() => Date.now())
-  const loaded = await loadRoundtable({ configDir: options.configDir })
+  const now = options.now ?? Date.now
+  const { loaded, state } = await loadSnapshot(options)
   assertTools(loaded, options)
-  const state = await readState(runDir)
-  if (!state)
-    throw new RoundtableConfigError(`No resumable state.json in ${runDir}`)
-  if (state.fingerprint !== loaded.fingerprint)
-    throw new RoundtableConfigError('Rules changed since this run started; open a new meeting instead of resuming')
+  authorizeTurns(state, options.retryTurns)
   if (!state.topic)
     state.topic = readTopic(options.topic)
   const context = makeContext(loaded, state, runDir, { ...options, topic: state.topic }, now)
@@ -150,10 +139,17 @@ export async function resumeRoundtable(options: ResumeOptions): Promise<Roundtab
       state.finishedAt = context.stamp()
     return writeOutputs(context)
   }
+  const prior = state.attempts.find(item => item.attempt === state.attempt)
+  if (prior?.aborted) {
+    state.status = 'aborted'
+    state.finishedAt = context.stamp()
+    return writeOutputs(context)
+  }
   const elapsed = context.now() - context.startedAt
   const remaining = loaded.table.durationMs - elapsed
   if (remaining <= 0) {
     state.reason = 'deadline'
+    context.events.emit({ type: 'meeting.resumed', fingerprint: state.fingerprint, remainingMs: 0 })
     options.onProgress?.('roundtable: 剩余时间为 0，直接进入裁决')
     const attempt = state.attempts.find(item => item.attempt === state.attempt)
     if (attempt) {

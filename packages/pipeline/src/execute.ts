@@ -38,6 +38,7 @@ export function executor(options: RunOptions, journal: Awaited<ReturnType<typeof
     const paid = effect === 'paid' && !work.stepsOnly
     let pending: Checkpoint | undefined
     let enteredSteps = false
+    let continuation: Work['execute'] | undefined
 
     async function valid(value: unknown) {
       return !unit.validate || await unit.validate(snapshot(value))
@@ -68,7 +69,7 @@ export function executor(options: RunOptions, journal: Awaited<ReturnType<typeof
         if (effect !== 'none')
           await save()
         try {
-          return await work.execute(ctx, enterSteps)
+          return await (continuation ?? work.execute)(ctx, enterSteps)
         }
         catch (error) {
           if (error instanceof PipelineError || enteredSteps || event.attempts > (unit.retries ?? 0))
@@ -78,8 +79,34 @@ export function executor(options: RunOptions, journal: Awaited<ReturnType<typeof
     }
 
     async function resume(checkpoint: Checkpoint | undefined, fingerprint: string) {
-      if (checkpoint?.state === 'pending' && checkpoint.token && !retry.includes(checkpoint.token))
-        throw new PipelineError('paid-unknown', path, checkpoint.token)
+      if (checkpoint?.state === 'pending' && checkpoint.token) {
+        const blocked = new PipelineError('paid-unknown', path, checkpoint.token)
+        if (unit.recover) {
+          if (fingerprint !== checkpoint.fingerprint)
+            throw blocked
+          const result = await Promise.resolve().then(() => unit.recover!({ runId, profile, path })).catch(() => undefined)
+          if (result?.status === 'completed') {
+            const value = snapshot(result.value)
+            if (!await valid(value))
+              throw blocked
+            await store.put(key, seal({
+              state: 'done',
+              fingerprint,
+              token: checkpoint.token,
+              value: pack(value)
+            }))
+            event.status = 'reconciled'
+            return value
+          }
+          if (result?.status === 'resume')
+            continuation = result.resume
+          else
+            throw blocked
+        }
+        else if (!retry.includes(checkpoint.token)) {
+          throw blocked
+        }
+      }
       if (checkpoint?.state === 'done' && reusable && checkpoint.fingerprint === fingerprint) {
         const value = checkpoint.value![0]
         if (await valid(value)) {

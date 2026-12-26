@@ -97,13 +97,13 @@ export function summaryOf(record: RoundtableRecord, state: RunState, loaded: Loa
     }),
     metrics: {
       requests: all.every(s => s.requests !== undefined)
-        ? all.reduce((sum, s) => sum + s.requests!, 0)
+        ? all.reduce((sum, s) => sum + s.requests!, state.recovered?.requests ?? 0)
         : null,
       statements: all.filter(spoken).length,
       toolCalls: all.reduce((sum, s) => sum + (s.toolCalls?.length ?? 0), 0),
       inputTokens: record.usage.input,
       outputTokens: record.usage.output,
-      usageComplete: all.every(s => s.usageComplete === true),
+      usageComplete: !state.recovered?.unknown && all.every(s => s.usageComplete === true),
       durationMs: Math.max(0, Date.parse(record.finishedAt) - Date.parse(record.startedAt))
     }
   }
