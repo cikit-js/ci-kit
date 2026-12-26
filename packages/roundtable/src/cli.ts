@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-import type { RoundtableResult } from './index'
-import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { cac } from 'cac'
 import pkg from '../package.json'
+import { collectContext } from './cli-context'
+import { CHECK_FLAGS, INIT_FLAGS, rejectUnknown, RUN_FLAGS, single, UsageError } from './cli-options'
+import { formatElapsed, summarize } from './cli-output'
 import { writeExample } from './example'
 import { defaultOutDir, loadRoundtable, resumeRoundtable, RoundtableConfigError, runRoundtable } from './index'
 
@@ -15,9 +16,6 @@ const EXIT_REJECTED = 1
 const EXIT_PASSED = 0
 
 const cli = cac('ci-kit-roundtable')
-
-/** Usage errors are configuration errors: nothing could start. */
-class UsageError extends RoundtableConfigError {}
 
 /**
  * One log-safe line for anything that stopped the command before a result
@@ -33,124 +31,6 @@ function fail(error: unknown): never {
   process.stderr.write(`ci-kit-roundtable: ${prefix}: ${message}\n`)
   process.exitCode = EXIT_CONFIG
   return undefined as never
-}
-
-function asList(value: string | string[] | undefined): string[] {
-  if (value === undefined || value === null) {
-    return []
-  }
-  return Array.isArray(value)
-    ? value
-    : [value]
-}
-
-/**
- * A single-valued flag. cac hands back an array for a repeated flag, but
- * `--config`, `--topic`, `--brief`, `--out` and `--resume` mean one value, so the
- * last occurrence wins instead of being guessed at.
- */
-function single(value: string | string[] | undefined): string | undefined {
-  const raw = Array.isArray(value)
-    ? value.at(-1)
-    : value
-  const trimmed = raw?.trim()
-  return trimmed || undefined
-}
-
-/**
- * `cac` camel-cases flag names (`--context-file` → `contextFile`). Reading a key
- * that was never populated is silent, so a renamed flag would change the meeting
- * without anyone noticing. Every accepted key is listed per subcommand; anything
- * else that still carries a value is a usage error.
- */
-function rejectUnknown(
-  command: string,
-  options: Record<string, unknown>,
-  accepted: readonly string[]
-): void {
-  for (const key of Object.keys(options)) {
-    if (key === '--' || accepted.includes(key)) {
-      continue
-    }
-    throw new UsageError(`unknown option for ${command}: --${key.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`)
-  }
-}
-
-/** `42s` / `1m14s` / `1h02m`; whole minutes keep two-digit seconds so the shape stays one. */
-function formatElapsed(elapsedMs: number): string {
-  const seconds = Math.max(0, Math.round(elapsedMs / 1000))
-  if (seconds < 60) {
-    return `${seconds}s`
-  }
-  if (seconds < 3600) {
-    const minutes = Math.floor(seconds / 60)
-    return `${minutes}m${String(seconds % 60).padStart(2, '0')}s`
-  }
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours}h${String(minutes).padStart(2, '0')}m`
-}
-
-/**
- * Material flags, named exactly as `cac` reports them: `--context` arrives as
- * `context`, `--context-file` as `contextFile`. Both collapse into one ordered
- * list, so the seats see numbered items instead of a single blob.
- */
-function collectContext(options: Record<string, string | string[] | undefined>): Promise<string[]> {
-  return materials(options.context, options.contextFile)
-}
-
-async function materials(
-  literals: string | string[] | undefined,
-  files: string | string[] | undefined
-): Promise<string[]> {
-  const context: string[] = []
-
-  for (const item of asList(literals)) {
-    const text = item.trim()
-    if (text) {
-      context.push(text)
-    }
-  }
-
-  for (const file of asList(files)) {
-    const path = resolve(file)
-    try {
-      context.push(await readFile(path, 'utf8'))
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new RoundtableConfigError(`--context-file not found: ${path}`)
-      }
-      throw new RoundtableConfigError(`--context-file unreadable: ${path} (${(error as Error).message})`)
-    }
-  }
-
-  return context
-}
-
-/** Flag keys exactly as `cac` reports them, one list per subcommand. */
-const RUN_FLAGS = [
-  'config',
-  'topic',
-  'brief',
-  'context',
-  'contextFile',
-  'out',
-  'resume'
-] as const
-const CHECK_FLAGS = ['config'] as const
-const INIT_FLAGS = ['force'] as const
-
-function summarize(result: RoundtableResult): string {
-  const { startedAt, finishedAt } = result.record
-  // A terminal record always carries both ends; the guard only covers a
-  // hand-edited record, where a missing end means "unknown elapsed".
-  const elapsed = finishedAt
-    ? new Date(finishedAt).getTime() - new Date(startedAt).getTime()
-    : 0
-  const { requests, statements } = result.summary.metrics
-  return `roundtable: ${result.status} · ${statements} statements · ${requests ?? 'unknown'} requests · ${formatElapsed(elapsed)} · ${result.runDir}`
 }
 
 cli

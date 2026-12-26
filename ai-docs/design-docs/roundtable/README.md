@@ -18,7 +18,8 @@
 | [01-positioning.md](01-positioning.md) | 圆桌是什么、不是什么；与项目的能力边界 |
 | [02-seat.md](02-seat.md) | 席位 Markdown：一个角色长什么样 |
 | [03-table.md](03-table.md) | 圆桌配置：时长、token 上限、裁决 |
-| [04-runtime.md](04-runtime.md) | 运行模型：并发讨论、发言池、续跑 |
+| [04-runtime.md](04-runtime.md) | 并发讨论、发言池与裁决 |
+| [04-recovery.md](04-recovery.md) | 调用预算、重试、续跑与 CLI |
 | [05-output.md](05-output.md) | 产出：会议记录与接口契约 |
 | [06-open-questions.md](06-open-questions.md) | 尚未拍板的事项 |
 
