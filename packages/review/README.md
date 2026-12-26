@@ -168,6 +168,8 @@ const stage = defineStage({
 - 每轮检查、计划和修改分别创建同级步骤。不要在另一个 `ctx.step` 内调用。单轮 `review.run` 也接受 `execution`。只有单轮使用时可以传入固定 `name`。
 - `plan` 和 `policy` 应为无副作用的项目判断。付费调用放在检查、修订或补查回调。自定义实现通过第二个参数上报新增用量。AI 适配器自动记录。
 - 为同一个运行提供独占执行和持久 `store`，不同流水线使用不同 `namespace`。记录含快照和项目结果，按敏感产物管理。恢复时由项目还原剩余预算。缓存历史不会再次计入 Pipeline 本次用量。
+- 单独运行 `reviewLoop` 时，预算耗尽会返回 `budget-exhausted`。接入 Pipeline 后，步骤会抛出带有相应错误码的 `PipelineError`，防止父阶段缓存未完成的任务。
+- 发送前预算耗尽或配置不合格分别报告 `budget-exhausted`、`invalid-config`。恢复预算或修复配置后，同一输入只执行剩余批次。已收到响应但无法使用时报告 `paid-invalid`，不会自动重新付费。存在任何结果不明的并发请求时，优先报告 `paid-unknown`。
 - 批次发送前写入待核对记录，返回后逐批保存。请求状态未知、记录损坏或覆盖不全时，Pipeline 会阻止自动重发。`confirmRetry` 接收批次 ID、请求 ID、尝试编号和用量。只在项目有明确依据允许重新执行整个批次时返回 `true`。已成功的批次与步骤直接复用。
 
 参见[设计和接入验证](../../ai-docs/design-docs/2026-12-26-lessons-from-practice/05-review-runtime.md)。

@@ -3,11 +3,12 @@ import type { Event, ExecutionContext, MaybePromise, RunOptions, Unit } from './
 import { randomUUID } from 'node:crypto'
 import { writeOnce } from './operations'
 import { addUsage } from './report'
-import { ConfirmedFailure, hash, pack, PipelineError, seal, snapshot, unseal } from './values'
+import { ConfirmedFailure, hash, pack, PaidInterruption, PipelineError, seal, snapshot, unseal } from './values'
 
 interface Checkpoint {
   fingerprint: string
   state: 'done' | 'pending' | 'steps' | 'rejected'
+  interruption?: PaidInterruption['code']
   token?: string
   value?: unknown[]
 }
@@ -80,7 +81,9 @@ export function executor(options: RunOptions, journal: Awaited<ReturnType<typeof
 
     async function resume(checkpoint: Checkpoint | undefined, fingerprint: string) {
       if (checkpoint?.state === 'pending' && checkpoint.token) {
-        const blocked = new PipelineError('paid-unknown', path, checkpoint.token)
+        const blocked = new PipelineError(checkpoint.interruption === 'paid-invalid'
+          ? 'paid-invalid'
+          : 'paid-unknown', path, checkpoint.token)
         if (unit.recover) {
           if (fingerprint !== checkpoint.fingerprint)
             throw blocked
@@ -174,13 +177,24 @@ export function executor(options: RunOptions, journal: Awaited<ReturnType<typeof
             throw new PipelineError('paid-corrupt', path, token)
         }
       }
+      // A known preflight stop has no outstanding requests. A corrected input
+      // can start independently, while identical inputs recover successful work.
+      if (checkpoint?.fingerprint !== fingerprint && (checkpoint?.interruption === 'budget-exhausted' || checkpoint?.interruption === 'invalid-config'))
+        checkpoint = undefined
       return await resume(checkpoint, fingerprint)
     }
     catch (error) {
       let failure = error instanceof PipelineError
         ? error
         : new PipelineError('execution-failed', path)
-      if (pending && error instanceof ConfirmedFailure) {
+      if (pending && unit.recover && error instanceof PaidInterruption) {
+        // Keep the recovery hook in control. Never cache a partial result as done.
+        await store.put(key, seal({ ...pending, interruption: error.code }))
+        failure = new PipelineError(error.code, path, error.code === 'paid-invalid'
+          ? pending.token
+          : undefined)
+      }
+      else if (pending && error instanceof ConfirmedFailure) {
         await store.put(key, seal({ state: 'rejected', fingerprint: pending.fingerprint }))
         failure = new PipelineError('paid-rejected', path)
       }

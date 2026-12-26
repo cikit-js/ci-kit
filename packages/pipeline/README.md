@@ -67,6 +67,8 @@ console.log(result.get(images), formatReport(result.report))
 
 付费阶段和步骤可提供只读的 `recover` 回调。已经拿到完整产物时返回 `{ status: 'completed', value }`。可以安全继续时返回 `{ status: 'resume', resume }`，执行器先保存待处理状态再调用 `resume`。仍需核实时返回 `{ status: 'unknown' }`。参见[圆桌恢复示例](../roundtable/README.md#接入-pipeline)。
 
+实现了 `recover` 的适配器可以根据持久化记录抛出 `PaidInterruption`。仅在确认没有未决请求时使用 `budget-exhausted` 或 `invalid-config`。已收到不合格结果时使用 `paid-invalid`，重发前仍需由适配器核实。普通异常继续按 `paid-unknown` 处理。配置了 `recover` 时仅由该回调决定是否续跑，`retry` 不会绕过核对。
+
 ### 外部写入
 
 下面假设项目已提供 `article`、`client` 和 `signature`。将 `draft` 排在 `article` 之后，给每个业务操作分配跨运行稳定的唯一 ID。

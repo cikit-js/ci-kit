@@ -99,6 +99,8 @@ export function defineReview(options: ReviewOptions) {
           const spent = emptyUsage()
           try {
             const outcome = await session.task(digest([reviewer.id, tasks]), async (record) => {
+              if (input.budget?.remaining === 0)
+                throw new BudgetExceeded('Request budget exhausted')
               const checks = validateBatch(batch, await reviewer.run(batch, meter(spent, record)))
               requireValid(checks.length === tasks.length, 'Missing coverage')
               return checks

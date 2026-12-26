@@ -205,8 +205,8 @@ it('recovers a real SDK batch without replaying the authorized patch or double c
     stages: [stage]
   })
   const run = () => pipeline.run({ runId: 'case', store })
-  await expect(run()).rejects.toMatchObject({ code: 'paid-unknown', path: 'check/review-2' })
-  await expect(run()).rejects.toMatchObject({ code: 'paid-unknown' })
+  await expect(run()).rejects.toMatchObject({ code: 'paid-invalid', path: 'check/review-2' })
+  await expect(run()).rejects.toMatchObject({ code: 'paid-invalid' })
   expect(requests).toHaveLength(3)
   expect(confirmRetry).toHaveBeenCalledWith(expect.objectContaining({
     requestIds: [

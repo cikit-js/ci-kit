@@ -4,7 +4,7 @@ import type { Batch, Check, Meter, Reviewer, Task } from './types'
 import { isAiError } from '@ci-kit/ai'
 import { typedText } from '@ci-kit/ai/zod'
 import { z } from 'zod/v4'
-import { BudgetExceeded } from './execution'
+import { BudgetExceeded, InvalidConfiguration } from './execution'
 import { validatePlan } from './revision'
 import { immutable, requireValid } from './snapshot'
 
@@ -42,6 +42,8 @@ async function submit<S extends z.ZodObject>(model: Model, prompt: string, schem
       async onRequest(event) {
         if (event.type === 'started')
           await record.started?.(event.id)
+        if (event.type === 'completed')
+          record.completed?.(event.id)
         await model.ai.onRequest?.(event)
       },
       tools: undefined,
@@ -56,7 +58,10 @@ async function submit<S extends z.ZodObject>(model: Model, prompt: string, schem
   }
   catch (error) {
     if (isAiError(error)) {
-      account(error, record)
+      if (error.metrics || error.kind !== 'config')
+        account(error, record)
+      if (error.kind === 'config' && !error.metrics?.requests)
+        throw new InvalidConfiguration('Invalid model configuration', { cause: error })
       if (error.kind === 'budget')
         throw new BudgetExceeded('Model budget exhausted', { cause: error })
     }
@@ -64,14 +69,20 @@ async function submit<S extends z.ZodObject>(model: Model, prompt: string, schem
   }
 }
 
-function fields<T, V>(items: readonly T[], schema: (value: T) => z.ZodType<V>) {
-  const keys = immutable(Object.fromEntries(items.map((item, index) => [`k${index}`, item])) as Record<string, T>)
-  const shape: Record<string, z.ZodType<V>> = {}
-  for (const [key, item] of Object.entries(keys))
-    shape[key] = schema(item)
-  return {
-    keys,
-    schema: z.strictObject(shape)
+function fields<T, V>(items: readonly T[], schema: (value: T) => z.ZodType<V>, input: (keys: Readonly<Record<string, T>>) => string) {
+  try {
+    const keys = immutable(Object.fromEntries(items.map((item, index) => [`k${index}`, item])) as Record<string, T>)
+    const shape: Record<string, z.ZodType<V>> = {}
+    for (const [key, item] of Object.entries(keys))
+      shape[key] = schema(item)
+    return {
+      keys,
+      schema: z.strictObject(shape),
+      prompt: input(keys)
+    }
+  }
+  catch (error) {
+    throw new InvalidConfiguration('Invalid review input or schema', { cause: error })
   }
 }
 
@@ -83,8 +94,8 @@ export function aiReviewer(options: AiReviewerOptions): Reviewer {
     rules,
     batchSize,
     async run(batch, record) {
-      const { keys, schema } = fields(batch.tasks, task => options.schema(task, batch))
-      const output = await submit(options, options.input(batch, keys), z.strictObject({ checks: schema }), record)
+      const { keys, schema, prompt } = fields(batch.tasks, task => options.schema(task, batch), keys => options.input(batch, keys))
+      const output = await submit(options, prompt, z.strictObject({ checks: schema }), record)
       return Object.entries(keys).map(([key, task]) => {
         const answer = output.checks[key]
         requireValid(answer && !('target' in answer) && !('rule' in answer), 'Invalid check identity')
@@ -97,8 +108,8 @@ export function aiReviewer(options: AiReviewerOptions): Reviewer {
 export function aiReviser<T>(options: AiReviserOptions<T>): Reviser<Readonly<Record<string, T>>> {
   return async (context, record) => {
     validatePlan(context.plan, context.snapshot, context.review)
-    const { keys, schema } = fields(context.plan.targets, target => options.schemaFor(target, context))
-    const output = await submit(options, options.input(context, keys), z.strictObject({ changes: schema }), record)
+    const { keys, schema, prompt } = fields(context.plan.targets, target => options.schemaFor(target, context), keys => options.input(context, keys))
+    const output = await submit(options, prompt, z.strictObject({ changes: schema }), record)
     return immutable(Object.fromEntries(Object.entries(keys).map(([key, id]) => {
       requireValid(Object.hasOwn(output.changes, key), 'Missing change')
       return [id, output.changes[key]]

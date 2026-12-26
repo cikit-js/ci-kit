@@ -15,6 +15,13 @@ export class PipelineError extends Error {
 /** The caller has positive evidence that the paid operation did not complete. */
 export class ConfirmedFailure extends Error {}
 
+/** For adapters with a durable per-call journal and a matching recover handler. */
+export class PaidInterruption extends Error {
+  constructor(readonly code: 'budget-exhausted' | 'invalid-config' | 'paid-invalid') {
+    super(code)
+  }
+}
+
 export function identifier(id: string) {
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) || ['.', '..'].includes(id))
     throw new PipelineError('invalid-id')

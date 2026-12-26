@@ -21,6 +21,7 @@ export function meter(total: Usage, forward?: Meter): Meter {
     forward?.(usage)
   }
   record.started = forward?.started
+  record.completed = forward?.completed
   return record
 }
 
@@ -35,6 +36,7 @@ export const local: Execution = {
 }
 
 export class BudgetExceeded extends Error {}
+export class InvalidConfiguration extends Error {}
 
 export class ReviewFailure extends Error {
   constructor(readonly report: import('./types').Report, cause?: unknown) {

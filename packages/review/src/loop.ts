@@ -98,7 +98,8 @@ export async function reviewLoop<T>(options: LoopOptions<T>) {
       snapshot,
       previous,
       round: ++round,
-      execution: options.execution
+      execution: options.execution,
+      budget: options.budget
     })
     meter(usage)(review.usage)
     last = review
@@ -171,6 +172,8 @@ export async function reviewLoop<T>(options: LoopOptions<T>) {
         : counts.rewrites
     const spent = emptyUsage()
     const perform = async (recordUsage: Meter) => {
+      if (options.budget?.remaining === 0)
+        throw new BudgetExceeded('Request budget exhausted')
       const track = meter(spent, recordUsage)
       let candidate: Snapshot
       if (plan.action === 'research') {

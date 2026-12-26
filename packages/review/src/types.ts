@@ -93,6 +93,7 @@ export interface Meter {
   (usage: Partial<Usage>): void
   /** Persist the opaque request id before sending an AI request. */
   started?: (id: string) => Promise<void>
+  completed?: (id: string) => void
 }
 
 export interface Reviewer {
@@ -156,4 +157,5 @@ export interface RunOptions {
   previous?: Report
   round?: number
   execution?: Execution
+  budget?: { readonly remaining: number }
 }
