@@ -178,10 +178,8 @@ pnpm pack                       # then look at package/package.json inside the t
 # "@ci-kit/ai": "0.1.1"  ← real version, not workspace:*
 ```
 
-Authentication uses npm Trusted Publisher (OIDC), so no `NPM_TOKEN` exists anywhere:
-`permissions: id-token: write` in the job is the only requirement, and pnpm exchanges
-it for a short-lived credential. Node ships its own npm; the publish path does not
-depend on the npm version.
-
-One-time setup on npmjs.com: for each package add this repository and workflow as a
-trusted publisher (user `imba97`, repository `ci-kit`, workflow filename `release.yaml`).
+The publish job uses npm trusted publishing (OIDC) with `id-token: write`.
+Each package must already exist in the registry before its publisher can be configured.
+For a new package, use `pnpm pack` to resolve workspace references and publish the
+verified tarball once with an authorized npm account. Then register the GitHub
+trusted publisher for `cikit-js/ci-kit` and workflow `release.yaml`.
