@@ -1,14 +1,16 @@
 import type { RoundtableResult } from './api-types'
 import type { LoadedRoundtable } from './config'
 import type { Statement } from './prompt'
-import type { AttemptState, RecordVerdict, RunState } from './record'
+import type { AttemptState, RunState } from './record'
 import { join } from 'node:path'
 import { RoundtableConfigError } from './config'
-import { discuss, finalVotes, outputFrom } from './engine'
+import { discuss, outputFrom } from './engine'
+import { judgeAttempt, rejectionNotes } from './judgment'
 import { buildRecord, renderRecordMarkdown, writeJson, writeText } from './record'
-import { judgeMeeting, readVerdict, vetoReason } from './verdict'
+import { summaryOf } from './summary'
 
 export interface RunnerContext {
+  events: ReturnType<typeof import('./events').eventBuffer>
   loaded: LoadedRoundtable
   state: RunState
   runDir: string
@@ -19,87 +21,19 @@ export interface RunnerContext {
   now: () => number
   stamp: () => string
 }
-/** Turn the finished pool into the meeting's verdict. */
-export function judgeAttempt(loaded: LoadedRoundtable, statements: Statement[]): RecordVerdict {
-  const seats = loaded.seats.filter(seat => seat.enabled)
-  // A meeting that declares output fields is judged by whether the room settled
-  // them: its seats talk rather than ballot, so an empty ballot would read as a
-  // rejection of a meeting that actually delivered.
-  if (loaded.table.outputFields) {
-    const output = outputFrom(statements, loaded.table.outputFields)
-    if (output && Object.keys(output).length === Object.keys(loaded.table.outputFields).length) {
-      return { passed: true, vetoed: [], score: 1 }
-    }
-  }
-  const votes = finalVotes(seats, statements)
-  if (!votes.length && !loaded.table.outputFields) {
-    const passed = statements.some(statement => statement.status === 'completed' && statement.speech?.trim())
-    return {
-      passed,
-      vetoed: [],
-      score: passed ? 1 : 0
-    }
-  }
-  const judgement = judgeMeeting(seats, votes, loaded.table)
-  return {
-    passed: judgement.passed,
-    vetoed: judgement.vetoed,
-    score: judgement.score
-  }
-}
-
-/** The reason a statement states, from its JSON when it has one. */
-function statedReason(statement: Statement): string {
-  const parsed = readVerdict(statement.structured)
-  const reason = vetoReason(parsed, parsed.verdict !== undefined
-    ? ''
-    : statement.content)
-  if (reason) {
-    return reason
-  }
-  // Nothing readable in a structured field: the raw text is still what the seat
-  // said, and quoting it beats telling the next round "否决" with no detail.
-  return parsed.verdict !== undefined
-    ? statement.content.trim().slice(0, 200)
-    : ''
-}
-
-/** Veto reasons from the last attempt, worded for the next one to read. */
-function rejectionNotes(loaded: LoadedRoundtable, attempt: AttemptState | undefined): string[] {
-  if (!attempt?.verdict) {
-    return []
-  }
-  const notes: string[] = []
-  const seen = new Set<string>()
-  for (const seatId of [...attempt.verdict.vetoed]) {
-    if (seen.has(seatId)) {
-      continue
-    }
-    seen.add(seatId)
-    const seat = loaded.byId.get(seatId)
-    const label = seat
-      ? `${seat.identity.name}（${seat.role}）`
-      : seatId
-    const statement = [...attempt.statements].reverse().find(item => item.seat === seatId && item.status === 'completed')
-    notes.push(`${label}：${statement
-      ? statedReason(statement) || '否决'
-      : '否决'}`)
-  }
-  for (const statement of attempt.statements) {
-    if (statement.status !== 'invalid-veto') {
-      continue
-    }
-    const seat = loaded.byId.get(statement.seat)
-    const label = seat
-      ? `${seat.identity.name}（${seat.role}）`
-      : statement.seat
-    notes.push(`${label}：${statedReason(statement) || '未写理由'}（否决未写理由，未计入）`)
-  }
-  return notes
-}
 export async function writeOutputs(context: RunnerContext): Promise<RoundtableResult> {
   const { loaded, state, runDir } = context
   const record = buildRecord(state, loaded.table.title)
+  const summary = summaryOf(record, state, loaded)
+  if (!state.completedEvent) {
+    state.completedEvent = true
+    context.events.emit({
+      type: 'meeting.completed',
+      status: summary.status,
+      reason: summary.reason,
+      metrics: summary.metrics
+    })
+  }
   const recordPath = join(runDir, 'record.json')
   await context.persist()
   await writeJson(recordPath, record)
@@ -109,6 +43,7 @@ export async function writeOutputs(context: RunnerContext): Promise<RoundtableRe
     recordPath,
     runDir,
     record,
+    summary,
     used: countCalls(state)
   }
 }
@@ -157,6 +92,13 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
     else {
       state.notes = notes
     }
+    if (!resumeFrom)
+      state.reason = undefined
+    context.events.emit({
+      type: resumeFrom ? 'meeting.resumed' : 'meeting.started',
+      fingerprint: state.fingerprint,
+      remainingMs: Math.max(0, table.durationMs - (attemptStarted - Date.parse(startedAtIso)))
+    })
     await context.persist()
 
     options.onProgress?.(`roundtable: 第 ${attemptNumber} 轮讨论开始`)
@@ -181,11 +123,13 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
         writeArtifact: context.writeArtifact,
         checkpoint(statement) {
           attempt.statements.push(statement)
+          context.events.statement(statement)
           state.usage.input += statement.usage?.input ?? 0
           state.usage.output += statement.usage?.output ?? 0
         },
         persist: context.persist,
         events: {
+          onSeat: context.events.emit,
           onStatement: (statement) => {
             let line = `  ${statement.name} · ${statement.status}`
             if (statement.status === 'failed' && statement.error) {
@@ -198,7 +142,8 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
           }
         }
       })
-      state.output = outputFrom(attempt.statements, table.outputFields)
+      state.output = outputFrom(attempt.statements, table.outputFields, table.outputStrategy)
+      state.reason = result.reason
       abortedBy = result.abortedBy?.seat
       if (result.abortedBy) {
         state.error = `席位 ${result.abortedBy.seat} 失败并要求中止：${result.abortedBy.error}`

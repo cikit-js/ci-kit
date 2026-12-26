@@ -5,6 +5,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import process from 'node:process'
 import { FrontmatterError, readFrontmatter } from './frontmatter'
+import { speakingFor } from './policy'
 import { parseSeat, SeatError } from './seat'
 import { parseTable, TableError } from './table'
 
@@ -152,6 +153,17 @@ export async function loadRoundtable(options: { configDir: string }): Promise<Lo
   const enabled = seats.filter(seat => seat.enabled)
   if (!enabled.length) {
     throw new RoundtableConfigError('Every seat is disabled; a roundtable needs at least one enabled seat')
+  }
+
+  const opening = table.discussion?.opening
+  if (opening && !enabled.some(seat => seat.id === opening.seat))
+    throw new RoundtableConfigError(`Unknown or disabled opening seat: ${opening.seat}`)
+  try {
+    for (const seat of enabled)
+      speakingFor(seat, table.discussion)
+  }
+  catch (error) {
+    throw new RoundtableConfigError(String(error))
   }
 
   return {

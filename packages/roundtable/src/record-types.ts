@@ -16,6 +16,7 @@ export interface RecordVerdict {
 }
 
 export interface RoundtableRecord {
+  reason?: string
   schema: number
   title: string
   /** Absent when the table opened its own question. */
@@ -58,6 +59,9 @@ export interface AttemptState {
  * Not an external interface: `--resume` reads it, nothing else should.
  */
 export interface RunState {
+  sequence?: number
+  reason?: string
+  completedEvent?: boolean
   schema: number
   runId: string
   status: RoundtableStatus

@@ -1,5 +1,7 @@
 import type { ReasoningEffort } from '@ci-kit/ai'
 import type { Document } from './frontmatter'
+import type { DiscussionPolicy, MeetingMode, OutputStrategy } from './policy'
+import { parsePolicy } from './policy'
 
 /** What the meeting does after a veto. */
 export type OnVeto = 're-propose' | 'revise' | 'abort'
@@ -11,6 +13,9 @@ export type OnVeto = 're-propose' | 'revise' | 'abort'
  * table is written before anyone knows what today's meeting is about.
  */
 export interface Table {
+  mode?: MeetingMode
+  discussion?: DiscussionPolicy
+  outputStrategy?: OutputStrategy
   /** Meeting name; falls back to the config directory name. */
   title: string
   /** How long the whole discussion runs. */
@@ -71,6 +76,8 @@ const ON_VETO: readonly OnVeto[] = ['re-propose', 'revise', 'abort']
 const REASONING_EFFORT: readonly ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'max']
 
 const TABLE_KEYS = new Set([
+  'discussion',
+  'mode',
   'title',
   'durationMs',
   'maxPoolTokens',
@@ -81,7 +88,7 @@ const TABLE_KEYS = new Set([
   'output'
 ])
 
-const OUTPUT_KEYS = new Set(['fields'])
+const OUTPUT_KEYS = new Set(['fields', 'strategy'])
 
 function has(data: Record<string, unknown>, key: string): boolean {
   return data[key] !== undefined && data[key] !== null
@@ -209,7 +216,30 @@ export function parseTable(document: Document, fallbackTitle: string): Table {
     throw new TableError(`table: unknown field(s): ${unknown.join(', ')}`)
   }
 
+  const outputFields = asOutputFields(data.output)
+  const mode = data.mode
+  if (mode !== undefined && mode !== 'conversation' && mode !== 'proposal' && mode !== 'review')
+    throw new TableError('Invalid table mode')
+  if (mode === 'proposal' && !outputFields)
+    throw new TableError('proposal requires output.fields')
+  if (mode && mode !== 'proposal' && outputFields)
+    throw new TableError('output.fields requires proposal mode')
+  const strategy = (data.output as { strategy?: unknown } | undefined)?.strategy
+  if (strategy !== undefined && ((strategy !== 'single' && strategy !== 'merge') || !outputFields))
+    throw new TableError('Invalid output.strategy or missing fields')
+  let discussion: DiscussionPolicy | undefined
+  try {
+    if (data.discussion !== undefined)
+      discussion = parsePolicy(data.discussion)
+  }
+  catch (error) {
+    throw new TableError(String(error))
+  }
+
   return {
+    ...(mode && { mode }),
+    ...(strategy && { outputStrategy: strategy }),
+    ...(discussion && { discussion }),
     title: has(data, 'title')
       ? asTitle(data.title, fallbackTitle)
       : fallbackTitle,
@@ -219,7 +249,7 @@ export function parseTable(document: Document, fallbackTitle: string): Table {
     reasoningEffort: asReasoningEffort(data.reasoningEffort),
     onVeto: asOnVeto(data.onVeto),
     maxAttempts: asPositiveInteger(data.maxAttempts, 'maxAttempts', TABLE_DEFAULTS.maxAttempts),
-    outputFields: asOutputFields(data.output),
+    outputFields,
     ...(document.body.trim()
       ? {
           body: document.body.trim()

@@ -1,7 +1,8 @@
-import type { RoundtableStatus, RoundtableTool, TextCaller } from './engine'
+import type { RoundtableStatus, RoundtableTool, SeatCaller } from './engine'
 import type { RoundtableRecord } from './record'
 
 export interface RoundtableOptions {
+  onEvent?: (event: import('./events').RoundtableEvent) => void
   configDir: string
   topic?: string
   brief?: string
@@ -11,7 +12,7 @@ export interface RoundtableOptions {
   tools?: Record<string, RoundtableTool>
   onProgress?: (line: string) => void
   onFailedReply?: (content: string) => void
-  callText?: TextCaller
+  callText?: SeatCaller
   now?: () => number
 }
 
@@ -21,4 +22,5 @@ export interface RoundtableResult {
   runDir: string
   record: RoundtableRecord
   used: number
+  summary: import('./summary').MeetingSummary
 }

@@ -18,6 +18,8 @@ export interface SeatPersona {
 }
 
 export interface SeatPowers {
+  minStatements?: number
+  maxStatements?: number
   canVeto: boolean
   weight: number
   maxTokens: number

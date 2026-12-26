@@ -1,6 +1,7 @@
 import type { Document } from './frontmatter'
 import type { Fallback, Seat } from './seat-contract'
 import type { YamlMapping, YamlValue } from './yaml'
+import { limits } from './policy'
 import { SEAT_DEFAULTS, SeatError } from './seat-contract'
 
 const TOP_LEVEL_KEYS = new Set([
@@ -28,6 +29,8 @@ const PERSONA_KEYS = new Set([
   'avoid'
 ])
 const SEAT_KEYS = new Set([
+  'minStatements',
+  'maxStatements',
   'canVeto',
   'weight',
   'maxTokens',
@@ -210,6 +213,13 @@ export function parseSeat(document: Document, source: string): Seat {
     throw new SeatError(label, 'seat.maxToolCalls must be a non-negative integer')
   }
 
+  let counts
+  try {
+    counts = limits(seat)
+  }
+  catch (error) {
+    throw new SeatError(label, String(error))
+  }
   return {
     id,
     role,
@@ -233,6 +243,7 @@ export function parseSeat(document: Document, source: string): Seat {
       avoid: asString(persona.avoid, label, 'persona.avoid')
     },
     seat: {
+      ...counts,
       canVeto: asBoolean(seat.canVeto, label, 'seat.canVeto', SEAT_DEFAULTS.canVeto),
       weight,
       maxTokens,

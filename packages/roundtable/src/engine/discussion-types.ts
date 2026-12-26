@@ -11,6 +11,7 @@ export interface Usage {
 export type RoundtableStatus = 'running' | 'passed' | 'rejected' | 'aborted' | 'failed'
 
 export interface EngineEvents {
+  onSeat?: (event: import('../events').EventDetails) => void
   /** One line per finished call, for CLI progress on stderr. */
   onStatement?: (statement: Statement) => void
 }
@@ -35,7 +36,6 @@ export interface EngineOptions extends CallContext {
   openingNotes?: string[]
   /** When the discussion started, for a resumed run. Defaults to now. */
   startedAt?: number
-  /** Persist progress; called after every landed statement. */
   /** Mirror a landed statement into the durable snapshot before notifying observers. */
   checkpoint?: (statement: Statement) => void
   persist?: () => void | Promise<void>
@@ -51,6 +51,7 @@ export interface EngineOptions extends CallContext {
 }
 
 export interface DiscussionResult {
+  reason?: string
   /** Everything that landed in the pool this run, in landing order. */
   statements: Statement[]
   /** Set when a seat with `fallback: abort` failed and ended the meeting. */

@@ -5,8 +5,10 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { defaultOutDir, loadRoundtable, RoundtableConfigError } from './config'
 import { outputFrom } from './engine'
+import { eventBuffer } from './events'
+import { judgeAttempt } from './judgment'
 import { isoLocal, makeRunId, RECORD_SCHEMA, writeJson, writeText } from './record'
-import { judgeAttempt, runLoop, writeOutputs } from './runner-loop'
+import { runLoop, writeOutputs } from './runner-loop'
 
 function readTopic(topic: string | undefined): string | undefined {
   return typeof topic === 'string' && topic.trim()
@@ -50,16 +52,19 @@ function makeContext(
   options: RoundtableOptions,
   now: () => number
 ): import('./runner-loop').RunnerContext {
+  const events = eventBuffer(state, options)
   let tail = Promise.resolve()
   const current = state.attempts.find(item => item.attempt === state.attempt)
   return {
     loaded,
+    events,
     state,
     runDir,
     options,
     persist() {
       const snapshot = structuredClone(state)
-      tail = tail.then(() => writeJson(join(runDir, 'state.json'), snapshot))
+      const notify = events.drain()
+      tail = tail.then(() => writeJson(join(runDir, 'state.json'), snapshot)).then(notify)
       return tail
     },
     writeArtifact: async (relativePath, content) => {
@@ -148,11 +153,12 @@ export async function resumeRoundtable(options: ResumeOptions): Promise<Roundtab
   const elapsed = context.now() - context.startedAt
   const remaining = loaded.table.durationMs - elapsed
   if (remaining <= 0) {
+    state.reason = 'deadline'
     options.onProgress?.('roundtable: 剩余时间为 0，直接进入裁决')
     const attempt = state.attempts.find(item => item.attempt === state.attempt)
     if (attempt) {
       attempt.statements = state.pool
-      state.output = outputFrom(state.pool, loaded.table.outputFields)
+      state.output = outputFrom(state.pool, loaded.table.outputFields, loaded.table.outputStrategy)
       attempt.finishedAt = context.stamp()
       const verdict = judgeAttempt(loaded, attempt.statements)
       attempt.verdict = verdict

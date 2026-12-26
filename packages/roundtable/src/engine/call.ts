@@ -1,4 +1,5 @@
 import type { JsonSchema, ReasoningEffort, ToolCall, ToolExecution, ToolSpec } from '@ci-kit/ai'
+import type { MeetingMode } from '../policy'
 import type { Seat } from '../seat'
 import type { Usage } from './discussion'
 import { text as aiText, isAiError } from '@ci-kit/ai'
@@ -7,6 +8,20 @@ import { renderSeatSystemPrompt } from '../seat'
 
 /** The AI call the engine depends on; injectable so discussions can be tested offline. */
 export type TextCaller = typeof aiText
+
+export interface SeatCallContext {
+  seatId: string
+  seatName: string
+  role: string
+  attempt: number
+  statementCount: number
+  requestCount?: number
+  canFinish: boolean
+  isOpening: boolean
+  remainingMs: number
+}
+
+export type SeatCaller = (request: Parameters<TextCaller>[0], context: SeatCallContext) => ReturnType<TextCaller>
 
 export interface ToolExecutionContext {
   seatId: string
@@ -49,7 +64,9 @@ function finishProperties(outputFields?: Record<string, string>): JsonSchema['pr
 /** The parts of engine options that affect a single call. */
 export interface CallContext {
   env?: NodeJS.ProcessEnv
-  callText?: TextCaller
+  callText?: SeatCaller
+  turn?: SeatCallContext
+  mode?: MeetingMode
   now?: () => number
   /** How hard thinking models should think; `undefined` keeps the provider default. */
   reasoningEffort?: ReasoningEffort
@@ -71,6 +88,8 @@ export interface CallOutcome {
   retryable: boolean
   model?: string
   usage?: Usage
+  requests?: number
+  usageComplete?: boolean
   durationMs: number
   toolCalls?: ToolExecution[]
 }
@@ -105,6 +124,17 @@ export function isAbortError(error: unknown): boolean {
  * a seat that wants another go states it in its own config.
  */
 export async function callSeat(seat: Seat, prompt: string, context: CallContext): Promise<CallOutcome> {
+  const turn = context.turn ?? {
+    seatId: seat.id,
+    seatName: seat.identity.name,
+    role: seat.role,
+    attempt: 1,
+    statementCount: 0,
+    requestCount: 0,
+    canFinish: true,
+    isOpening: false,
+    remainingMs: Infinity
+  }
   const started = context.now?.() ?? Date.now()
   const call = context.callText ?? aiText
   const elapsed = (): number => (context.now?.() ?? Date.now()) - started
@@ -137,13 +167,19 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
     const result = await call({
       prompt: `${prompt}${toolBoundary}`,
       system: renderSeatSystemPrompt(seat, context.tableBody),
-      terminalTool: {
-        ...finishSpeaking,
-        parameters: {
-          ...finishSpeaking.parameters,
-          properties: finishProperties(context.outputFields)
-        }
-      },
+      terminalTool: !turn.canFinish
+        ? undefined
+        : {
+            ...finishSpeaking,
+            parameters: {
+              ...finishSpeaking.parameters,
+              properties: context.mode === 'conversation'
+                ? finishSpeaking.parameters.properties
+                : context.mode === 'proposal'
+                  ? { ...finishSpeaking.parameters.properties, output: finishProperties(context.outputFields).output! }
+                  : finishProperties(context.outputFields)
+            }
+          },
       ...(toolSpecs.length
         ? {
             tools: toolSpecs,
@@ -172,19 +208,22 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
         ? undefined
         : 0,
       env: context.env
-    })
+    }, turn)
 
-    const closingSpeech = result.structured?.speech
+    const structured = turn.canFinish ? result.structured : undefined
+    const closingSpeech = structured?.speech
     const speech = result.value.trim() || (typeof closingSpeech === 'string'
       ? closingSpeech.trim()
       : '')
     return {
       ok: true,
       content: speech,
-      structured: { ...result.structured, speech, finished: result.structured !== undefined },
+      structured: { ...structured, speech, finished: structured !== undefined },
       toolCalls: result.toolCalls,
       model: result.model,
       usage: result.usage,
+      requests: result.metrics?.requests,
+      usageComplete: result.metrics?.usageComplete,
       durationMs: elapsed(),
       fatal: false,
       retryable: false
@@ -199,6 +238,11 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
         : '',
       durationMs: elapsed(),
       error: described.text,
+      ...(isAiError(error) && {
+        usage: error.usage,
+        requests: error.metrics?.requests,
+        usageComplete: error.metrics?.usageComplete
+      }),
       kind: described.kind,
       fatal: seat.seat.fallback === 'abort',
       retryable: described.kind !== undefined && RETRYABLE_KINDS.has(described.kind) && described.retryable

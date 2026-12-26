@@ -38,11 +38,12 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
   }
   const freshStatements = (): Statement[] => pool.slice(options.priorPool?.length ?? 0)
   const land = (statement: Statement): Promise<void> | void => {
+    statement.id = `${options.attempt ?? 1}-${pool.length + 1}`
     pool.push(statement)
     options.checkpoint?.(statement)
     const notify = () => options.events?.onStatement?.(statement)
     return options.persist
-      ? options.persist().then(notify)
+      ? Promise.resolve(options.persist()).then(notify)
       : notify()
   }
   const mentions = (text: string, seat: Seat): boolean => text.includes(seat.identity.name) || text.includes(seat.id)
@@ -81,6 +82,19 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
       stopped = true
     }
   }
+  const started = new Set<string>()
+  function start(seat: Seat) {
+    if (!started.has(seat.id)) {
+      started.add(seat.id)
+      options.events?.onSeat?.({ type: 'seat.started', seatId: seat.id })
+    }
+  }
+  const opener = loaded.table.discussion?.opening
+  if (opener && !pool.length) {
+    const seat = loaded.byId.get(opener.seat)!
+    start(seat)
+    await runSeatLoop(seat, state, true)
+  }
   const active = seats.filter((seat) => {
     const previous = pool.findLast(line => line.seat === seat.id)
     if (previous?.finished || previous?.status === 'failed') {
@@ -89,6 +103,8 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
     }
     return true
   })
+  for (const seat of active)
+    start(seat)
   await Promise.all(active.map(async seat => runSeatLoop(seat, state).catch(async (error) => {
     if (isAbortError(error))
       throw error
@@ -99,10 +115,28 @@ export async function discuss(options: EngineOptions): Promise<DiscussionResult>
       stopped = true
     }
   })))
+  const reason = abortedBy
+    ? 'seat-failed'
+    : now() >= deadline
+      ? 'deadline'
+      : 'idle'
+  for (const seatId of started) {
+    const line = pool.findLast(s => s.seat === seatId)
+    options.events?.onSeat?.({
+      type: 'seat.finished',
+      seatId,
+      reason: line?.endReason ?? (line?.finished
+        ? 'finished'
+        : line?.status === 'failed'
+          ? 'failed'
+          : reason)
+    })
+  }
   return {
+    reason,
     statements: freshStatements(),
     abortedBy,
     usage,
-    output: outputFrom(freshStatements(), loaded.table.outputFields)
+    output: outputFrom(freshStatements(), loaded.table.outputFields, loaded.table.outputStrategy)
   }
 }

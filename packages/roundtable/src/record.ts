@@ -40,6 +40,7 @@ export function buildRecord(state: RunState, title: string): RoundtableRecord {
   return {
     schema: RECORD_SCHEMA,
     title,
+    ...(state.reason && { reason: state.reason }),
     topic: state.topic,
     ...(state.brief
       ? { brief: state.brief }

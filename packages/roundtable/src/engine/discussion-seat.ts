@@ -4,10 +4,11 @@ import type { ArtifactRef, Statement } from '../prompt'
 import type { Seat } from '../seat'
 import type { EngineOptions, Usage } from './discussion-types'
 import { buildUserPrompt, visibleStatements } from '../prompt'
-import { callSeat } from './call'
+import { spoken } from '../summary'
 import { statementFromOutcome } from './discussion-statements'
 import { ARTIFACT_THRESHOLD, MAX_IDLE_MS, POOL_POLL_MS, RETRY_BACKOFF_MS } from './discussion-types'
 import { trimPool } from './pool'
+import { turnFor, waitForOpening } from './turn'
 
 export interface SeatLoopState {
   loaded: LoadedRoundtable
@@ -31,11 +32,12 @@ export interface SeatLoopState {
   stop: (seat: string, error: string) => void
 }
 
-export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<void> {
+export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = false): Promise<void> {
   let idleSince: number | undefined
   let lastChance = false
   while (!state.isStopped()) {
-    if (state.now() >= state.deadline) {
+    const remaining = state.deadline - state.now()
+    if (remaining <= 0) {
       state.gone.add(seat.id)
       return
     }
@@ -95,27 +97,26 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<voi
     })
     lastChance = false
 
-    let outcome = await callSeat(seat, prompt, {
-      env: state.options.env,
-      callText: state.options.callText,
-      now: state.options.now,
-      reasoningEffort: state.effort,
-      tableBody: state.loaded.table.body,
-      outputFields: state.loaded.table.outputFields,
-      tools: state.options.tools
-    })
-    if (!outcome.ok && seat.seat.fallback === 'retry' && outcome.retryable && state.now() < state.deadline) {
+    const { turn, policy, execute } = turnFor(seat, state, opening, remaining)
+    const initial = execute(prompt)
+    let outcome = opening
+      ? await waitForOpening(initial, Math.min(remaining, state.loaded.table.discussion!.opening!.timeoutMs))
+      : await initial
+    if (!opening && !outcome.ok && seat.seat.fallback === 'retry' && outcome.retryable && state.now() < state.deadline) {
       await state.sleep(RETRY_BACKOFF_MS)
       if (state.now() < state.deadline && !state.isStopped()) {
-        outcome = await callSeat(seat, prompt, {
-          env: state.options.env,
-          callText: state.options.callText,
-          now: state.options.now,
-          reasoningEffort: state.effort,
-          tableBody: state.loaded.table.body,
-          outputFields: state.loaded.table.outputFields,
-          tools: state.options.tools
-        })
+        const prior = outcome
+        outcome = await execute(prompt)
+        outcome.requests = prior.requests === undefined || outcome.requests === undefined
+          ? undefined
+          : prior.requests + outcome.requests
+        outcome.usageComplete = Boolean(prior.usageComplete && outcome.usageComplete)
+        if (prior.usage) {
+          outcome.usage = {
+            input: prior.usage.input + (outcome.usage?.input ?? 0),
+            output: prior.usage.output + (outcome.usage?.output ?? 0)
+          }
+        }
       }
     }
 
@@ -124,6 +125,12 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<voi
       state.usage.output += outcome.usage.output
     }
     const statement = statementFromOutcome(seat, outcome)
+    statement.requests = outcome.requests
+    statement.usageComplete = outcome.usageComplete
+    if (spoken(statement) && turn.statementCount + 1 >= (policy.maxStatements ?? Infinity)) {
+      statement.finished = true
+      statement.endReason = 'limit'
+    }
     if (outcome.ok && state.options.writeArtifact && statement.content.length > ARTIFACT_THRESHOLD) {
       const relative = `artifacts/attempt-${state.options.attempt ?? 1}-${seat.id}-${state.pool.length + 1}.md`
       const bytes = await state.options.writeArtifact(relative, statement.content)
@@ -133,6 +140,10 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<voi
 
     await state.land(statement)
     state.wakeMentioned(statement)
+    if (opening && !spoken(statement) && state.loaded.table.discussion?.opening?.fallback === 'abort') {
+      state.stop(seat.id, 'Opening failed')
+      return
+    }
     if (!outcome.ok) {
       if (seat.seat.fallback === 'abort')
         state.stop(seat.id, outcome.error ?? 'seat failed')
@@ -147,6 +158,11 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState): Promise<voi
     const raw = statement.structured as { finished?: unknown } | undefined
     if (raw?.finished === false)
       state.unfinished.add(seat.id)
-    state.gate.set(seat.id, state.pool.length)
+    if (opening) {
+      state.gate.set(seat.id, state.pool.length)
+      return
+    }
+    if (turn.statementCount >= policy.minStatements || !spoken(statement))
+      state.gate.set(seat.id, state.pool.length)
   }
 }

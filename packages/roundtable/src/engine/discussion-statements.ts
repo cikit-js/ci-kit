@@ -5,7 +5,8 @@ import { readVerdict, vetoReason } from '../verdict'
 
 export function outputFrom(
   statements: Statement[],
-  fields?: Record<string, string>
+  fields?: Record<string, string>,
+  strategy: 'single' | 'merge' = 'merge'
 ): Record<string, string> | undefined {
   if (!fields || !Object.keys(fields).length) {
     return undefined
@@ -19,6 +20,12 @@ export function outputFrom(
       continue
     }
     const parsed = readVerdict(statement.structured)
+    if (strategy === 'single') {
+      const output = parsed.output
+      if (output && Object.keys(output).length === wanted.size && Object.keys(output).every(field => wanted.has(field)))
+        return output
+      continue
+    }
     for (const [key, value] of Object.entries(parsed.output ?? {})) {
       if (wanted.has(key) && settled[key] === undefined) {
         settled[key] = value
@@ -55,6 +62,7 @@ export function statementFromOutcome(seat: Seat, outcome: Parameters<typeof call
     return emptyStatement(seat, 'failed', {
       content: outcome.content,
       error: outcome.error,
+      failureKind: outcome.kind,
       durationMs: outcome.durationMs,
       model: outcome.model,
       usage: outcome.usage,

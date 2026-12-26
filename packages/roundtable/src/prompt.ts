@@ -1,6 +1,11 @@
 import type { ToolExecution } from '@ci-kit/ai'
 /** One line of the pool: a seat's single statement, in the order it landed. */
 export interface Statement {
+  id?: string
+  requests?: number
+  usageComplete?: boolean
+  endReason?: string
+  failureKind?: string
   seat: string
   name: string
   role: string
