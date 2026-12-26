@@ -97,7 +97,7 @@ function initialState(runId: string, loaded: LoadedRoundtable, options: Roundtab
 
 export async function runRoundtable(options: RoundtableOptions): Promise<RoundtableResult> {
   const now = options.now ?? (() => Date.now())
-  const loaded = await loadRoundtable({ configDir: options.configDir })
+  const loaded = await loadRoundtable({ configDir: options.configDir, proposal: options.proposal })
   assertTools(loaded, options)
   const outDir = resolve(options.outDir ?? defaultOutDir())
   await mkdir(outDir, { recursive: true })

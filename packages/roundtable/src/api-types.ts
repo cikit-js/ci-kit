@@ -16,7 +16,13 @@ export interface UsageDelta {
   unknown: boolean
 }
 
+export interface ProposalContract {
+  parameters: import('@ci-kit/ai').JsonSchema
+  validate: (input: unknown) => boolean
+}
+
 export interface RoundtableOptions {
+  proposal?: ProposalContract
   ai?: RoundtableAi
   onUsage?: (usage: UsageDelta) => void
   onEvent?: (event: import('./events').RoundtableEvent) => void

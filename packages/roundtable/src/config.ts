@@ -93,7 +93,7 @@ function digest(parts: string[]): string {
  * fields, bad values, duplicate ids, missing files and an empty participant
  * list. A meeting that starts is a meeting that can finish.
  */
-export async function loadRoundtable(options: { configDir: string }): Promise<LoadedRoundtable> {
+export async function loadRoundtable(options: { configDir: string, proposal?: import('./api-types').ProposalContract }): Promise<LoadedRoundtable> {
   const configDir = resolve(options.configDir)
   const info = await stat(configDir).catch(() => null)
   if (!info || !info.isDirectory()) {
@@ -107,7 +107,7 @@ export async function loadRoundtable(options: { configDir: string }): Promise<Lo
 
   let table: Table
   try {
-    table = parseTable(readFrontmatter(tableSource, TABLE_FILE), basename(configDir))
+    table = parseTable(readFrontmatter(tableSource, TABLE_FILE), basename(configDir), Boolean(options.proposal))
   }
   catch (error) {
     if (error instanceof TableError || error instanceof FrontmatterError) {

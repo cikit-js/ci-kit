@@ -25,13 +25,14 @@ export function inputFingerprint(options: Omit<ResumeOptions, 'runDir'>, state: 
       ? provider.model
       : env.AI_TEXT_MODEL),
     version: options.inputVersion,
+    proposal: options.proposal?.parameters,
     tools: Object.entries(options.tools ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([id, t]) => [id, t.parameters, t.description])
   }
   return createHash('sha256').update(JSON.stringify(values)).digest('hex')
 }
 
 export async function loadSnapshot(options: ResumeOptions) {
-  const loaded = await loadRoundtable({ configDir: options.configDir })
+  const loaded = await loadRoundtable({ configDir: options.configDir, proposal: options.proposal })
   let state: RunState
   try {
     state = JSON.parse(await readFile(join(options.runDir, 'state.json'), 'utf8'))
@@ -63,6 +64,8 @@ export async function loadSnapshot(options: ResumeOptions) {
     }, state))) {
     throw new RoundtableConfigError('Meeting input or AI settings changed')
   }
+  if (options.proposal && state.pool.some(line => line.submission && !options.proposal!.validate(line.submission)))
+    throw new RoundtableConfigError('Saved output no longer passes validation')
   return { loaded, state }
 }
 

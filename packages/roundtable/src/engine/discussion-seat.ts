@@ -125,6 +125,10 @@ export async function runSeatLoop(seat: Seat, state: SeatLoopState, opening = fa
       state.usage.output += outcome.usage.output
     }
     const statement = statementFromOutcome(seat, outcome)
+    if (state.options.proposal && outcome.ok && statement.status === 'completed') {
+      const reply = outcome.structured as { output?: Record<string, unknown> }
+      statement.submission = reply.output
+    }
     statement.requests = outcome.requests
     statement.usageComplete = outcome.usageComplete
     if (spoken(statement) && turn.statementCount + 1 >= (policy.maxStatements ?? Infinity)) {

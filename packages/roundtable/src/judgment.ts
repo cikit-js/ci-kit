@@ -16,6 +16,8 @@ export function judgeAttempt(loaded: LoadedRoundtable, statements: Statement[]):
       vetoed: []
     }
   }
+  if (mode === 'proposal' && !loaded.table.outputFields && statements.some(s => s.status === 'completed' && s.submission))
+    return { passed: true, score: 1, vetoed: [] }
   if (loaded.table.outputFields) {
     const output = outputFrom(statements, loaded.table.outputFields, outputStrategy)
     if (output && Object.keys(output).length === Object.keys(loaded.table.outputFields).length) {

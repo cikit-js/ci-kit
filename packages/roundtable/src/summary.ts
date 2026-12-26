@@ -67,7 +67,7 @@ export function summaryOf(record: RoundtableRecord, state: RunState, loaded: Loa
   const output = extractOutput(record)
   const submission = loaded.table.outputStrategy === 'single' && output
     ? record.statements.findLast(s => outputFrom([s], loaded.table.outputFields, 'single'))
-    : undefined
+    : record.statements.findLast(s => s.status === 'completed' && s.submission)
   const seats = loaded.seats.filter(seat => seat.enabled).map((seat) => {
     const { minStatements } = speakingFor(seat, loaded.table.discussion)
     const prior = record.statements.filter(s => s.seat === seat.id)
@@ -92,6 +92,7 @@ export function summaryOf(record: RoundtableRecord, state: RunState, loaded: Loa
     seats,
     failures: extractFailures(record),
     ...(output && { output }),
+    ...(submission?.submission && { submission: submission.submission }),
     ...(submission?.id && {
       submittedBy: { seatId: submission.seat, statementId: submission.id }
     }),

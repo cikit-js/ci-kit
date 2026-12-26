@@ -65,6 +65,7 @@ function finishProperties(outputFields?: Record<string, string>): JsonSchema['pr
 export interface CallContext {
   env?: NodeJS.ProcessEnv
   callText?: SeatCaller
+  proposal?: import('../api-types').ProposalContract
   turn?: SeatCallContext
   mode?: MeetingMode
   now?: () => number
@@ -176,7 +177,7 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
               properties: context.mode === 'conversation'
                 ? finishSpeaking.parameters.properties
                 : context.mode === 'proposal'
-                  ? { ...finishSpeaking.parameters.properties, output: finishProperties(context.outputFields).output! }
+                  ? { ...finishSpeaking.parameters.properties, output: context.proposal?.parameters ?? finishProperties(context.outputFields).output! }
                   : finishProperties(context.outputFields)
             }
           },
@@ -211,6 +212,22 @@ export async function callSeat(seat: Seat, prompt: string, context: CallContext)
     }, turn)
 
     const structured = turn.canFinish ? result.structured : undefined
+    if (context.proposal && structured?.output !== undefined && !context.proposal.validate(structured.output)) {
+      return {
+        ok: false,
+        fatal: false,
+        retryable: false,
+        kind: 'output',
+        content: '',
+        error: 'Invalid proposal',
+        durationMs: elapsed(),
+        model: result.model,
+        usage: result.usage,
+        requests: result.metrics?.requests,
+        usageComplete: result.metrics?.usageComplete,
+        toolCalls: result.toolCalls
+      }
+    }
     const closingSpeech = structured?.speech
     const speech = result.value.trim() || (typeof closingSpeech === 'string'
       ? closingSpeech.trim()

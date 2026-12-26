@@ -121,6 +121,7 @@ export async function runLoop(context: RunnerContext, resumeFrom?: { pool: State
         startedAt: attemptStarted,
         attempt: attemptNumber,
         callText: meetingClient(context),
+        proposal: options.proposal,
         tools: options.tools,
         now: context.now,
         writeArtifact: context.writeArtifact,

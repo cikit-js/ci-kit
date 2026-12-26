@@ -209,7 +209,7 @@ function asOutputFields(value: unknown): Record<string, string> | undefined {
  * anyone should behave. It is carried verbatim into every seat's system prompt
  * as `body`. The library does not read it and has no opinion about its content.
  */
-export function parseTable(document: Document, fallbackTitle: string): Table {
+export function parseTable(document: Document, fallbackTitle: string, typed = false): Table {
   const data = document.data
   const unknown = Object.keys(data).filter(key => !TABLE_KEYS.has(key))
   if (unknown.length) {
@@ -220,12 +220,14 @@ export function parseTable(document: Document, fallbackTitle: string): Table {
   const mode = data.mode
   if (mode !== undefined && mode !== 'conversation' && mode !== 'proposal' && mode !== 'review')
     throw new TableError('Invalid table mode')
-  if (mode === 'proposal' && !outputFields)
+  if (typed && (mode !== 'proposal' || outputFields))
+    throw new TableError('A typed proposal requires mode: proposal and replaces output.fields')
+  if (mode === 'proposal' && !outputFields && !typed)
     throw new TableError('proposal requires output.fields')
   if (mode && mode !== 'proposal' && outputFields)
     throw new TableError('output.fields requires proposal mode')
   const strategy = (data.output as { strategy?: unknown } | undefined)?.strategy
-  if (strategy !== undefined && ((strategy !== 'single' && strategy !== 'merge') || !outputFields))
+  if (strategy !== undefined && ((strategy !== 'single' && strategy !== 'merge') || (!outputFields && !typed) || (typed && strategy !== 'single')))
     throw new TableError('Invalid output.strategy or missing fields')
   let discussion: DiscussionPolicy | undefined
   try {

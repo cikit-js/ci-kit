@@ -47,7 +47,7 @@ export function eventBuffer(state: RunState, options: RoundtableOptions) {
         statementCount: state.pool.filter(line => line.seat === s.seat && spoken(line)).length
       })
     }
-    if (readVerdict(s.structured).output)
+    if (s.submission || readVerdict(s.structured).output)
       emit({ type: 'output.submitted', ...ids })
   }
   function drain() {

@@ -14,6 +14,10 @@
     "url": "https://github.com/cikit-js/ci-kit/issues"
   },
   "exports": {
+    "./zod": {
+      "types": "./dist/zod.d.mts",
+      "import": "./dist/zod.mjs"
+    },
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
@@ -40,6 +44,9 @@
     "@ci-kit/ai": "workspace:*",
     "@ci-kit/http": "workspace:*",
     "cac": "^7.1.0"
+  },
+  "devDependencies": {
+    "zod": "4.6.7"
   },
   "publishConfig": {
     "access": "public"

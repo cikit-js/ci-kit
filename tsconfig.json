@@ -32,6 +32,9 @@
       "@ci-kit/release": [
         "./packages/release/src/index.ts"
       ],
+      "@ci-kit/roundtable/zod": [
+        "./packages/roundtable/src/zod.ts"
+      ],
       "@ci-kit/roundtable": [
         "./packages/roundtable/src/index.ts"
       ]
